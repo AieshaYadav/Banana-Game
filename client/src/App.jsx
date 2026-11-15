@@ -1,0 +1,43 @@
+// Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import Navbar from './components/Navbar.jsx';
+import { useAuth } from './auth.jsx';
+import AuthPage from './pages/AuthPage.jsx';
+import Game from './pages/Game.jsx';
+import Leaderboard from './pages/Leaderboard.jsx';
+import Profile from './pages/Profile.jsx';
+
+// You must be logged in to reach these pages.
+function Protected({ children }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <p className="muted center">Loading…</p>;
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname, reason: 'Log in to play and save your score.' }} />;
+  }
+  return children;
+}
+
+function GuestOnly({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <p className="muted center">Loading…</p>;
+  return user ? <Navigate to="/" replace /> : children;
+}
+
+export default function App() {
+  return (
+    <>
+      <Navbar />
+      <main className="container">
+        <Routes>
+          <Route path="/" element={<Protected><Game /></Protected>} />
+          <Route path="/profile" element={<Protected><Profile /></Protected>} />
+          <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
+          <Route path="/register" element={<GuestOnly><AuthPage mode="register" /></GuestOnly>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </>
+  );
+}

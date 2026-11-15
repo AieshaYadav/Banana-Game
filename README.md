@@ -1,126 +1,98 @@
-# 🍌 Banana Game - Enterprise Distributed Implementation
-> **Course Unit**: CIS046-3 Software For Enterprise (University of Bedfordshire)  
-> **Assignment**: Assignment 1 Artifact & 10-Minute Video Submission  
-> **External API**: [Marc Conrad's Banana Game API](https://marcconrad.com/uob/banana/)
+<!-- Documentation generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief. -->
+# Banana Quest
 
----
+A login-protected puzzle game built on Marc Conrad's **Banana API**. Find the missing digit, use up to 3 hints, earn points, climb the leaderboard.
 
-## 🌟 Key Highlights & Requirements Delivered
+**Stack:** React (Vite) · Node + Express · MySQL
 
-- **Full-Stack Architecture**: React 18 (Vite, Tailwind CSS, Lucide Icons) + Node.js (Express) + MySQL 8.0.
-- **Zero Data Leak Anti-Cheat Proxy**:
-  - The external Banana API returns `{ question, solution }`.
-  - Calling this directly from a browser allows users to inspect DevTools and cheat.
-  - Our Express backend acts as an isolating enterprise proxy that strips the `solution` from the payload sent to the client and evaluates answers strictly server-side.
-- **Progressive 3-Step Tactical Hint System**:
-  - **Hint 1**: Parity & Macro Range Clue (Even/Odd, High/Low) $\rightarrow$ Deducts 15 pts potential.
-  - **Hint 2**: Candidate Elimination (Filters choices down to strictly 3 options) $\rightarrow$ Deducts 25 pts potential.
-  - **Hint 3**: Tight Precision Boundary (Immediate numerical neighbors or algebraic relation) $\rightarrow$ Deducts 35 pts potential.
-  - Hints **never** expose the raw solution.
-- **Interactive Animations & Haptic Mistake Feedback**:
-  - **Visual Shake**: CSS Keyframe `@keyframes shake-mistake` violently shakes the puzzle container on incorrect guesses.
-  - **Haptic Vibration**: Uses the HTML5 **Web Vibration API** (`navigator.vibrate([180, 80, 220])`) for physical tactile feedback on mobile devices.
-  - **Dynamic Scoring**: +100 base points + time speed bonus + combo streak multiplier ($1.2\times, 1.5\times, 2.0\times$) - hint penalties.
-  - **Procedural Web Audio API**: Real-time sound synthesis for chimes, buzzers, and clicks without external audio files.
-  - **Celebration Confetti**: Particle explosions on correct answers.
-- **Virtual Identity & Security (Theme 4)**:
-  - Mandatory registration and login to play the game and submit scores.
-  - Passwords hashed using `bcryptjs` with salt rounds.
-  - Stateless JSON Web Tokens (JWT) for authentication.
-- **Dynamic MySQL Leaderboard (NOT Hardcoded)**:
-  - Real SQL queries ranking players by Total Score and Accuracy (Win Rate %).
-  - Top 3 Podium visualizations (🥇 Gold, 🥈 Silver, 🥉 Bronze).
-- **Player Profile Option**:
-  - Customizable avatar selection.
-  - Lifetime statistics and telemetry (Total Score, Games, Win Rate, Highest Streak).
-  - Audited recent match history timeline.
-- **Academic Video Guide Included**:
-  - Complete 10-minute presentation script in `PRESENTATION_AND_THEMES_GUIDE.md` structured for a 1st Class (70%+).
+## 1. Install the tools (once)
+- Node.js **22 LTS** (minimum 20.19): https://nodejs.org
+- MySQL 8 (or MariaDB 10.5+)
+- Git + VS Code
 
----
-
-## 🚀 Quick Start Guide
-
-### 1. Prerequisites
-- **Node.js**: v18.0 or higher (v20+ recommended)
-- **MySQL Server**: (Optional / Supported: If MySQL is installed locally, the server connects automatically. If not configured, an automated fallback engine ensures continuous zero-crash operation).
-
-### 2. Configuration (`backend/.env`)
-Edit `backend/.env` with your MySQL database credentials:
-```env
-PORT=5000
-NODE_ENV=development
-JWT_SECRET=super_secret_banana_jwt_enterprise_key_2026
-JWT_EXPIRES_IN=7d
-
-# MySQL Configuration
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=banana_game_db
-```
-
-### 3. Initialize MySQL Database
+## 2. Create the database
 ```bash
-npm run init:db
+mysql -u root -p < server/schema.sql
 ```
-*(Creates the `banana_game_db` database and tables: `users`, `user_stats`, `game_rounds`, `match_history`)*
+Then, in the MySQL prompt, create a **limited** user for the app (it cannot delete data or change tables, so a bug or attack can do less damage):
+```sql
+CREATE USER 'banana_app'@'localhost' IDENTIFIED BY 'choose-a-strong-password';
+GRANT SELECT, INSERT, UPDATE ON banana_quest.* TO 'banana_app'@'localhost';
+FLUSH PRIVILEGES;
+```
 
-### 4. Run the Application
-Open two terminal windows:
-
-**Terminal 1 (Backend Server):**
+## 3. Configure the server
 ```bash
-cd backend
-npm run dev
+cd server
+cp .env.example .env          # Windows: copy .env.example .env
 ```
-*Backend runs on: `http://localhost:5000`*
-
-**Terminal 2 (Frontend Client):**
+Open `.env` and fill in `DB_PASSWORD` and `JWT_SECRET`. Generate a secret with:
 ```bash
-cd frontend
-npm run dev
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
-*Frontend runs on: `http://localhost:5173`*
+**Never commit `.env` to GitHub** (`.gitignore` already excludes it).
 
----
-
-## 🧪 Run Automated Integration Tests
-An enterprise test suite is included in `backend/src/test/runAll.js` that verifies all 11 core criteria:
+## 4. Run it (two terminals)
 ```bash
-node backend/src/test/runAll.js
+# Terminal 1
+cd server && npm install && npm run dev      # API on http://localhost:4000
+
+# Terminal 2
+cd client && npm install && npm run dev      # Game on http://localhost:5173
 ```
+Open http://localhost:5173, create an account and play.
 
----
+## How the game works
+- You must be logged in to play. Every `/api/game` route is protected.
+- 90 seconds per puzzle, 3 tries. Wrong answer = the puzzle card shakes, the **whole screen shakes** (laptops), and Android phones also vibrate.
+- Hints (key **H**): 1) even/odd, 2) which half (0-4 / 5-9), 3) two candidates. Each costs 15 points.
+- Points = 100 − 15 per hint − 10 per wrong try (minimum 10) + speed bonus (up to 25) + streak bonus (+5 per win in a row, up to 25).
+- Keyboard: **0-9** choose, **Enter** check, **H** hint.
 
-## 📁 Repository Structure
+## Security design (explain this in your video)
+| Risk | What the code does |
+|---|---|
+| **Answer leak.** The Banana API sends the solution with the image | The server calls the API and keeps the solution in MySQL. The browser only gets the image. The answer is revealed only when the round is finished. |
+| Cheating on points | Points, hints and timing are all calculated on the server using the database clock. |
+| Stolen passwords | bcrypt hashes (12 rounds). The hash never leaves the server. |
+| Token theft (XSS) | JWT lives in an **httpOnly** cookie, so JavaScript cannot read it. |
+| CSRF | `SameSite=Strict` cookie plus a required custom header. |
+| SQL injection | Only parameterized queries, input validation with zod, no multi-statement queries. |
+| Brute force / spam | Rate limits on all routes, tighter on login and guesses. |
+| Account probing | Same error for unknown user and wrong password. Round IDs are random UUIDs and other players' rounds return 404. |
+| Leaderboard privacy | Shows only display name, avatar and points. Never email, username or id. |
+| Information leaks | Helmet security headers, no stack traces to the browser, request size limit, least-privilege DB user. |
 
+## Tests
+`server/test/e2e.mjs` runs 45 checks (auth, hints, scoring, leaderboard, security) against a fake Banana API:
+```bash
+cd server
+npm run test:mock     # terminal A: fake Banana API on port 5055 (MOCK_MODE=link imitates the real API)
+# in .env set  BANANA_API_URLS=http://127.0.0.1:5055/api.php  (and BANANA_IMAGE_HOSTS=127.0.0.1 for link mode)
+npm run dev           # terminal B
+npm test              # terminal C
 ```
-banana-game-enterprise/
-├── backend/
-│   ├── src/
-│   │   ├── config/          # DB connection and app config
-│   │   ├── controllers/     # Auth, Game, Leaderboard, Profile
-│   │   ├── middleware/      # JWT verification, Error handlers
-│   │   ├── routes/          # REST route handlers
-│   │   ├── services/        # Banana API proxy and Hint logic
-│   │   ├── db/              # schema.sql, initDb.js, seed.js
-│   │   ├── test/            # runAll.js (E2E Verification suite)
-│   │   └── server.js        # Express application entry
-│   ├── .env.example
-│   └── package.json
-├── frontend/
-│   ├── src/
-│   │   ├── components/      # GameBoard, HintModal, Leaderboard, Profile, AuthModal, Navbar
-│   │   ├── context/         # AuthContext
-│   │   ├── services/        # api.js
-│   │   ├── utils/           # soundEffects.js (Web Audio & Vibration API)
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   ├── vite.config.js
-│   └── tailwind.config.js
-├── PRESENTATION_AND_THEMES_GUIDE.md  # 10-Minute Video Script & Marking Guide
-└── package.json                      # Root orchestrator
-```
+Also run `npm audit` in `server/` and `client/` before you submit (0 known vulnerabilities when this was built).
 
+## Production
+`cd client && npm run build`, then `cd server && npm start` serves everything on one port.
+- Real deployments must use HTTPS (e.g. behind a reverse proxy) and set `TRUST_PROXY=1`.
+- To demo the production build over plain `http://localhost`, add `COOKIE_SECURE=false` to `.env` (otherwise the login cookie is HTTPS-only and some browsers refuse it).
+
+## Mapping to the four assignment themes
+- **Version control:** commit after every feature (see `docs/GIT_WORKFLOW.md`).
+- **Event-driven:** keypad clicks, keyboard listener, `setInterval` countdown, shake/vibrate on wrong answer, hint button (`client/src/pages/Game.jsx`). Server side: each HTTP request is an event handled by Express routes.
+- **Interoperability:** `server/src/services/banana.js` calls the Banana API (HTTP, JSON) server-to-server.
+- **Virtual identity:** register/login, bcrypt, JWT in httpOnly cookie, protected routes (`server/src/middleware/auth.js`, `server/src/routes/auth.js`).
+
+## Third-party software (credit these in your video and documentation)
+Banana API (Marc Conrad) · Node.js · Express · mysql2 · bcryptjs · jsonwebtoken · helmet · cors · cookie-parser · express-rate-limit · zod · dotenv · cross-env · React · React Router · framer-motion · Vite · Google Fonts (Bricolage Grotesque, Figtree) · MySQL/MariaDB. Each is also listed in a comment at the top of `server/src/index.js` and `client/src/main.jsx`.
+
+## Supporting documents (in `docs/`)
+`DESIGN.md` (architecture, decisions, alternatives, limitations) · `TESTING.md` (tests and an evidence table to fill in yourself) · `GIT_WORKFLOW.md` (real Git workflow: branches, pull requests, tags) · `RUBRIC_CHECK.md` (self-check against the marking criteria).
+
+## Important notes for your submission
+- The brief allows AI for code but **not for the video**. Every source file carries a comment declaring AI assistance. Keep those comments, and make sure you understand each file well enough to explain it in your own words.
+- Only describe features that exist in the code when you fill in the Week 8 form. The tutor checks the form against the running app.
+- The Banana API's real response was checked: it returns `{ "question": <image link>, "solution": <digit> }`. The server downloads the image itself (only from allow-listed hosts) so the browser never sees the link or the solution. If puzzles ever fail to load, see `server/src/services/banana.js` and the `BANANA_IMAGE_HOSTS` setting.
+- Phone vibration only works on Android phones, so on a laptop the game shakes the whole screen instead. Both are triggered by the same wrong-answer event in `client/src/pages/Game.jsx` (function `shake`). Users with the "reduce motion" accessibility setting get no shaking.
