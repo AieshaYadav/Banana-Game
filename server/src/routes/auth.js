@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { pool } from '../db.js';
+import { usersCol } from '../db.js';
 import { AppError, asyncHandler } from '../errors.js';
 import { validate } from '../middleware/validate.js';
 import { authLimiter } from '../middleware/security.js';
@@ -28,32 +28,42 @@ const loginSchema = z.object({
 
 router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res) => {
   const { username, email, password } = req.body;
-  const hash = await bcrypt.hash(password, COST);
-  let id;
+  const passwordHash = await bcrypt.hash(password, COST);
+  const doc = {
+    username,
+    email,
+    passwordHash,
+    displayName: username,
+    avatar: 'banana',
+    bio: '',
+    totalPoints: 0,
+    currentStreak: 0,
+    bestStreak: 0,
+    roundsPlayed: 0,
+    roundsWon: 0,
+    createdAt: new Date(),
+  };
   try {
-    const [result] = await pool.query(
-      'INSERT INTO users (username, email, password_hash, display_name) VALUES (?, ?, ?, ?)',
-      [username, email, hash, username]
-    );
-    id = result.insertId;
+    const result = await usersCol().insertOne(doc);
+    doc._id = result.insertedId;
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') throw new AppError(409, 'That username or email is already taken.');
+    if (err.code === 11000) throw new AppError(409, 'That username or email is already taken.');
     throw err;
   }
-  const [[row]] = await pool.query('SELECT * FROM users WHERE id = ?', [id]);
-  issueToken(res, id);
-  res.status(201).json({ user: toOwnUser(row) });
+  issueToken(res, doc._id);
+  res.status(201).json({ user: toOwnUser(doc) });
 }));
 
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res) => {
   const { identifier, password } = req.body;
-  const [rows] = await pool.query('SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1', [identifier, identifier]);
-  const row = rows[0];
-  const ok = await bcrypt.compare(password, row ? row.password_hash : DUMMY_HASH);
+  const user = await usersCol().findOne({
+    $or: [{ username: identifier }, { email: identifier.toLowerCase() }],
+  });
+  const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
   // Same message for "no such user" and "wrong password"
-  if (!row || !ok) throw new AppError(401, 'Incorrect username/email or password.');
-  issueToken(res, row.id);
-  res.json({ user: toOwnUser(row) });
+  if (!user || !ok) throw new AppError(401, 'Incorrect username/email or password.');
+  issueToken(res, user._id);
+  res.json({ user: toOwnUser(user) });
 }));
 
 router.post('/logout', (_req, res) => {
@@ -63,8 +73,8 @@ router.post('/logout', (_req, res) => {
 
 router.get('/me', optionalAuth, asyncHandler(async (req, res) => {
   if (!req.userId) return res.json({ user: null });
-  const [[row]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.userId]);
-  res.json({ user: toOwnUser(row) });
+  const user = await usersCol().findOne({ _id: req.userId });
+  res.json({ user: user ? toOwnUser(user) : null });
 }));
 
 export default router;

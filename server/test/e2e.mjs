@@ -1,5 +1,5 @@
 // Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
-const B = 'http://localhost:4000/api';
+const B = process.env.API_URL || 'http://localhost:4000/api';
 const jar = {};
 async function call(who, method, path, body, extraHeaders = {}) {
   const res = await fetch(B + path, {
@@ -132,7 +132,7 @@ r = await call('a', 'GET', '/profile');
 ok('after logout cookie cleared (profile 401)', r.status === 401);
 
 // --- misc security ---
-r = await fetch('http://localhost:4000/api/health');
+r = await fetch(`${B}/health`);
 ok('no X-Powered-By header, helmet headers present', !r.headers.get('x-powered-by') && !!r.headers.get('content-security-policy'));
 r = await call('x', 'GET', '/nope');
 ok('unknown API route -> JSON 404', r.status === 404);

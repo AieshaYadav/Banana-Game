@@ -1,32 +1,24 @@
 <!-- Documentation generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief. -->
 # Banana Quest
 
-A login-protected puzzle game built on Marc Conrad's **Banana API**. Find the missing digit, use up to 3 hints, earn points, climb the leaderboard.
+A public landing page and login-protected puzzle game built on Marc Conrad's **Banana API**. Find the missing digit, use up to 3 hints, earn points, climb the leaderboard. The signed-in dashboard highlights each player's points, rounds played, win rate and best streak; the landing page explains the gameplay and maps it to the four CIS046-3 software engineering themes.
 
-**Stack:** React (Vite) · Node + Express · MySQL
+**Stack:** React (Vite) · Node + Express · MongoDB
 
 ## 1. Install the tools (once)
 - Node.js **22 LTS** (minimum 20.19): https://nodejs.org
-- MySQL 8 (or MariaDB 10.5+)
+- MongoDB Community Server 7/8+ (running locally on `127.0.0.1:27017` or MongoDB Atlas)
 - Git + VS Code
 
-## 2. Create the database
-```bash
-mysql -u root -p < server/schema.sql
-```
-Then, in the MySQL prompt, create a **limited** user for the app (it cannot delete data or change tables, so a bug or attack can do less damage):
-```sql
-CREATE USER 'banana_app'@'localhost' IDENTIFIED BY 'choose-a-strong-password';
-GRANT SELECT, INSERT, UPDATE ON banana_quest.* TO 'banana_app'@'localhost';
-FLUSH PRIVILEGES;
-```
+## 2. Database setup
+No SQL script is required: on startup, `server/src/db.js` connects to MongoDB and automatically creates the `users` and `rounds` collections along with their unique, partial, and leaderboard indexes in `banana_quest`.
 
 ## 3. Configure the server
 ```bash
 cd server
 cp .env.example .env          # Windows: copy .env.example .env
 ```
-Open `.env` and fill in `DB_PASSWORD` and `JWT_SECRET`. Generate a secret with:
+Open `.env` and set `MONGODB_URI` (defaults to `mongodb://127.0.0.1:27017`), `DB_NAME`, and `JWT_SECRET`. Generate a secret with:
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
@@ -52,12 +44,12 @@ Open http://localhost:5173, create an account and play.
 ## Security design (explain this in your video)
 | Risk | What the code does |
 |---|---|
-| **Answer leak.** The Banana API sends the solution with the image | The server calls the API and keeps the solution in MySQL. The browser only gets the image. The answer is revealed only when the round is finished. |
-| Cheating on points | Points, hints and timing are all calculated on the server using the database clock. |
+| **Answer leak.** The Banana API sends the solution with the image | The server calls the API and keeps the solution in MongoDB. The browser only gets the image. The answer is revealed only when the round is finished. |
+| Cheating on points | Points, hints and timing are all calculated on the server using server timestamps (`Date.now()`). |
 | Stolen passwords | bcrypt hashes (12 rounds). The hash never leaves the server. |
 | Token theft (XSS) | JWT lives in an **httpOnly** cookie, so JavaScript cannot read it. |
 | CSRF | `SameSite=Strict` cookie plus a required custom header. |
-| SQL injection | Only parameterized queries, input validation with zod, no multi-statement queries. |
+| Injection | Strict input validation with zod, typed `ObjectId` checks, and structured MongoDB queries (no raw `$where` or user-controlled operators). |
 | Brute force / spam | Rate limits on all routes, tighter on login and guesses. |
 | Account probing | Same error for unknown user and wrong password. Round IDs are random UUIDs and other players' rounds return 404. |
 | Leaderboard privacy | Shows only display name, avatar and points. Never email, username or id. |
@@ -86,7 +78,7 @@ Also run `npm audit` in `server/` and `client/` before you submit (0 known vulne
 - **Virtual identity:** register/login, bcrypt, JWT in httpOnly cookie, protected routes (`server/src/middleware/auth.js`, `server/src/routes/auth.js`).
 
 ## Third-party software (credit these in your video and documentation)
-Banana API (Marc Conrad) · Node.js · Express · mysql2 · bcryptjs · jsonwebtoken · helmet · cors · cookie-parser · express-rate-limit · zod · dotenv · cross-env · React · React Router · framer-motion · Vite · Google Fonts (Bricolage Grotesque, Figtree) · MySQL/MariaDB. Each is also listed in a comment at the top of `server/src/index.js` and `client/src/main.jsx`.
+Banana API (Marc Conrad) · Node.js · Express · mongodb · bcryptjs · jsonwebtoken · helmet · cors · cookie-parser · express-rate-limit · zod · dotenv · cross-env · React · React Router · framer-motion · Vite · Google Fonts (Bricolage Grotesque, Figtree, JetBrains Mono) · MongoDB. Each is also listed in a comment at the top of `server/src/index.js` and `client/src/main.jsx`.
 
 ## Supporting documents (in `docs/`)
 `DESIGN.md` (architecture, decisions, alternatives, limitations) · `TESTING.md` (tests and an evidence table to fill in yourself) · `GIT_WORKFLOW.md` (real Git workflow: branches, pull requests, tags) · `RUBRIC_CHECK.md` (self-check against the marking criteria).

@@ -3,7 +3,7 @@
 
 ## 1. Architecture (distributed, 4 parts)
 ```
-Browser (React SPA)  --HTTP/JSON, cookie-->  Express API  --SQL (mysql2)-->  MySQL
+Browser (React SPA)  --HTTP/JSON, cookie-->  Express API  --MongoDB Driver (mongodb)-->  MongoDB
                                                   |
                                                   +--HTTP GET, JSON-->  Banana API (marcconrad.com, a different system)
 ```
@@ -11,7 +11,7 @@ Browser (React SPA)  --HTTP/JSON, cookie-->  Express API  --SQL (mysql2)-->  MyS
 |---|---|---|
 | Client | React, Vite, React Router, framer-motion | user's browser |
 | API server | Node.js, Express | our server |
-| Database | MySQL | our server |
+| Database | MongoDB | our server |
 | External service | Banana API (Marc Conrad) | University server, not ours |
 
 ## 2. Code organisation (components)
@@ -25,12 +25,12 @@ Why: each file has one job, so a change (e.g. a new scoring rule) touches one fi
 
 ## 3. Data model
 - `users`: credentials (bcrypt hash only), profile (display name, avatar, bio) and running totals.
-- `rounds`: one row per puzzle. It stores the **solution**, the decoy for hint 3, the image, attempts, hints used, status, timestamps and points awarded.
+- `rounds`: one document per puzzle. It stores the **solution**, the decoy for hint 3, the image, attempts, hints used, status, timestamps and points awarded. A partial unique index on `{ userId: 1 }` where `status: 'active'` prevents concurrent active rounds.
 
 ## 4. Game flow (why the answer never reaches the browser)
 1. `POST /api/game/rounds`: server calls the Banana API, stores image + solution in `rounds`, returns **image only**.
 2. `POST .../hint`: server returns the next hint (parity, then half, then two candidates).
-3. `POST .../answer`: server compares, computes points, updates totals, all in one database transaction with the round row locked.
+3. `POST .../answer`: server compares, computes points, updates totals atomically using conditional `findOneAndUpdate` transitions so a round can only finish once.
 4. The solution is revealed only when the round is finished (won, lost or expired).
 
 ## 5. Design decisions and alternatives (theme by theme)
@@ -50,7 +50,7 @@ Why: each file has one job, so a change (e.g. a new scoring rule) touches one fi
 - Protocol: HTTP(S), REST style, JSON (`{"question": <image link>, "solution": <digit>}`). Client to server also uses HTTP/JSON.
 - Our server calls the Banana API (server-to-server) instead of the browser doing it, because the response contains the solution. Doing it in the browser would let anyone read the answer in DevTools.
 - Safeguards: 8 s timeout, https then http fallback, image downloaded only from an allow-list of hosts (stops SSRF), image size limit, solution validated as an integer 0-9.
-- Alternatives: call the API directly from the browser (simplest, but leaks answers); pre-download puzzles in bulk (the API page offers a download of up to 1000 games) and store them in MySQL, which gives resilience if the service is down; a message queue or cache layer (overkill here).
+- Alternatives: call the API directly from the browser (simplest, but leaks answers); pre-download puzzles in bulk (the API page offers a download of up to 1000 games) and store them in MongoDB, which gives resilience if the service is down; a message queue or cache layer (overkill here).
 
 ### Virtual identity
 - Registration and login with username/email + password. Passwords hashed with **bcrypt** (12 rounds, salted). On success the server issues a signed **JWT** stored in an **httpOnly, SameSite=Strict cookie** (7 days). Every game, profile route checks it.

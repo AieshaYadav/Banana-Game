@@ -2,8 +2,8 @@
 // THIRD-PARTY SOFTWARE USED (referenced as required by the CIS046-3 brief):
 //   Banana API by Marc Conrad (https://marcconrad.com/uob/banana/doc.php) - puzzle images + solutions
 //   express, cors, cookie-parser, helmet, express-rate-limit, zod, dotenv, cross-env (npm, MIT licence)
-//   mysql2 (MySQL driver), bcryptjs (password hashing), jsonwebtoken (signed login tokens) (npm, MIT licence)
-//   MySQL / MariaDB (database), Node.js (runtime)
+//   mongodb (official MongoDB Node.js driver), bcryptjs (password hashing), jsonwebtoken (signed login tokens) (npm)
+//   MongoDB (database), Node.js (runtime)
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
@@ -11,6 +11,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { config } from './config.js';
+import { connectDb } from './db.js';
 import { AppError } from './errors.js';
 import { globalLimiter, requireCustomHeader } from './middleware/security.js';
 import authRoutes from './routes/auth.js';
@@ -67,4 +68,5 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Something went wrong on our side.' });
 });
 
-app.listen(config.port, () => console.log(`Banana Quest API listening on :${config.port}`));
+await connectDb();
+app.listen(config.port, () => console.log(`Banana Quest API listening on :${config.port} (MongoDB: ${config.mongo.dbName})`));

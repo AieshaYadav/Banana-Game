@@ -4,8 +4,15 @@ import Navbar from './components/Navbar.jsx';
 import { useAuth } from './auth.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import Game from './pages/Game.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import Leaderboard from './pages/Leaderboard.jsx';
 import Profile from './pages/Profile.jsx';
+
+function HomePage() {
+  const { user, loading } = useAuth();
+  if (loading) return <p className="muted center">Loading your game…</p>;
+  return user ? <Game /> : <LandingPage />;
+}
 
 // You must be logged in to reach these pages.
 function Protected({ children }) {
@@ -30,7 +37,7 @@ export default function App() {
       <Navbar />
       <main className="container">
         <Routes>
-          <Route path="/" element={<Protected><Game /></Protected>} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />

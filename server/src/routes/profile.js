@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { pool } from '../db.js';
+import { roundsCol, usersCol } from '../db.js';
 import { AVATARS } from '../constants.js';
 import { AppError, asyncHandler } from '../errors.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -25,40 +25,52 @@ const passwordSchema = z.object({
 });
 
 router.get('/', asyncHandler(async (req, res) => {
-  const [[row]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.userId]);
-  const [[rank]] = await pool.query('SELECT COUNT(*) + 1 AS `rank` FROM users WHERE total_points > ?', [row.total_points]);
-  const [history] = await pool.query(
-    `SELECT status, points_awarded, hints_used, attempts, finished_at FROM rounds
-     WHERE user_id = ? AND status <> 'active' ORDER BY finished_at DESC LIMIT 10`,
-    [req.userId]
-  );
+  const user = await usersCol().findOne({ _id: req.userId });
+  if (!user) throw new AppError(404, 'User not found.');
+
+  const [higherCount, history] = await Promise.all([
+    user.totalPoints > 0 ? usersCol().countDocuments({ totalPoints: { $gt: user.totalPoints } }) : Promise.resolve(0),
+    roundsCol()
+      .find({ userId: req.userId, status: { $ne: 'active' } })
+      .project({ status: 1, pointsAwarded: 1, hintsUsed: 1, attempts: 1, finishedAt: 1 })
+      .sort({ finishedAt: -1 })
+      .limit(10)
+      .toArray(),
+  ]);
+
   res.json({
-    user: toOwnUser(row),
-    rank: row.total_points > 0 ? Number(rank.rank) : null,
+    user: toOwnUser(user),
+    rank: user.totalPoints > 0 ? higherCount + 1 : null,
     history: history.map((h) => ({
       result: h.status,
-      points: h.points_awarded,
-      hintsUsed: h.hints_used,
+      points: h.pointsAwarded,
+      hintsUsed: h.hintsUsed,
       attempts: h.attempts,
-      finishedAt: h.finished_at,
+      finishedAt: h.finishedAt,
     })),
   });
 }));
 
 router.patch('/', validate(updateSchema), asyncHandler(async (req, res) => {
   const { displayName, bio, avatar } = req.body;
-  await pool.query('UPDATE users SET display_name = ?, bio = ?, avatar = ? WHERE id = ?', [displayName, bio, avatar, req.userId]);
-  const [[row]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.userId]);
-  res.json({ user: toOwnUser(row) });
+  const updated = await usersCol().findOneAndUpdate(
+    { _id: req.userId },
+    { $set: { displayName, bio, avatar } },
+    { returnDocument: 'after' }
+  );
+  res.json({ user: toOwnUser(updated) });
 }));
 
 router.post('/password', authLimiter, validate(passwordSchema), asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
-  const [[row]] = await pool.query('SELECT password_hash FROM users WHERE id = ?', [req.userId]);
-  if (!(await bcrypt.compare(currentPassword, row.password_hash))) {
+  const user = await usersCol().findOne({ _id: req.userId }, { projection: { passwordHash: 1 } });
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
     throw new AppError(400, 'Current password is incorrect.');
   }
-  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), req.userId]);
+  await usersCol().updateOne(
+    { _id: req.userId },
+    { $set: { passwordHash: await bcrypt.hash(newPassword, 12) } }
+  );
   res.json({ ok: true });
 }));
 

@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { withTransaction } from '../db.js';
+import { roundsCol, usersCol } from '../db.js';
 import { AppError, asyncHandler } from '../errors.js';
 import { requireAuth } from '../middleware/auth.js';
 import { answerLimiter } from '../middleware/security.js';
@@ -17,170 +17,255 @@ router.use(requireAuth); // you must be logged in to play
 const idParams = z.object({ id: z.string().uuid() });
 const answerBody = z.object({ digit: z.number().int().min(0).max(9) });
 
-// The database clock is the single source of truth for time.
-const ROUND_SELECT = `
-  SELECT *,
-    TIMESTAMPDIFF(MICROSECOND, started_at, NOW(3)) / 1000000 AS elapsed,
-    GREATEST(0, TIMESTAMPDIFF(MICROSECOND, NOW(3), expires_at) / 1000000) AS remaining
-  FROM rounds`;
+function remainingSecondsOf(round, now = new Date()) {
+  const ms = Math.max(0, round.expiresAt.getTime() - now.getTime());
+  return Math.ceil(ms / 1000);
+}
 
 // What the browser may see about an ACTIVE round. No solution, no decoy.
-function view(r) {
+function view(r, now = new Date()) {
   return {
-    id: r.id,
+    id: r._id,
     image: r.image,
     attempts: r.attempts,
     maxAttempts: MAX_ATTEMPTS,
-    hintsUsed: r.hints_used,
-    hints: buildHints(r.hints_used, r.solution, r.decoy),
-    basePoints: basePoints(r.hints_used, r.attempts),
-    remainingSeconds: Math.ceil(Number(r.remaining)),
+    hintsUsed: r.hintsUsed,
+    hints: buildHints(r.hintsUsed, r.solution, r.decoy),
+    basePoints: basePoints(r.hintsUsed, r.attempts),
+    remainingSeconds: remainingSecondsOf(r, now),
     totalSeconds: ROUND_SECONDS,
   };
 }
 
-async function userStats(conn, userId) {
-  const [[u]] = await conn.query(
-    'SELECT total_points, current_streak, best_streak, rounds_played, rounds_won FROM users WHERE id = ?',
-    [userId]
-  );
+function statsFromUser(u) {
   return {
-    totalPoints: u.total_points,
-    currentStreak: u.current_streak,
-    bestStreak: u.best_streak,
-    roundsPlayed: u.rounds_played,
-    roundsWon: u.rounds_won,
+    totalPoints: u.totalPoints,
+    currentStreak: u.currentStreak,
+    bestStreak: u.bestStreak,
+    roundsPlayed: u.roundsPlayed,
+    roundsWon: u.roundsWon,
   };
 }
 
-async function closeAsExpired(conn, r) {
-  await conn.query("UPDATE rounds SET status = 'expired', finished_at = NOW(3) WHERE id = ?", [r.id]);
-  await conn.query('UPDATE users SET current_streak = 0, rounds_played = rounds_played + 1 WHERE id = ?', [r.user_id]);
+async function userStats(userId) {
+  const u = await usersCol().findOne(
+    { _id: userId },
+    { projection: { totalPoints: 1, currentStreak: 1, bestStreak: 1, roundsPlayed: 1, roundsWon: 1 } }
+  );
+  return statsFromUser(u);
 }
 
-async function lockRound(conn, id, userId) {
-  const [rows] = await conn.query(`${ROUND_SELECT} WHERE id = ? AND user_id = ? FOR UPDATE`, [id, userId]);
+async function expireRound(roundId, userId, now) {
+  const closed = await roundsCol().findOneAndUpdate(
+    { _id: roundId, userId, status: 'active' },
+    { $set: { status: 'expired', finishedAt: now } },
+    { returnDocument: 'after' }
+  );
+  if (closed) {
+    const updatedUser = await usersCol().findOneAndUpdate(
+      { _id: userId },
+      { $set: { currentStreak: 0 }, $inc: { roundsPlayed: 1 } },
+      { returnDocument: 'after' }
+    );
+    return { status: 'expired', solution: closed.solution, user: statsFromUser(updatedUser) };
+  }
+  const existing = await roundsCol().findOne({ _id: roundId, userId });
+  return { status: existing.status, solution: existing.solution, user: await userStats(userId) };
+}
+
+async function findOwnRound(id, userId) {
+  const round = await roundsCol().findOne({ _id: id, userId });
   // 404 (not 403) so nobody can probe which round ids exist
-  if (!rows[0]) throw new AppError(404, 'Round not found.');
-  return rows[0];
+  if (!round) throw new AppError(404, 'Round not found.');
+  return round;
 }
 
 // Start a new puzzle, or resume the one in progress.
 router.post('/rounds', asyncHandler(async (req, res) => {
-  const round = await withTransaction(async (conn) => {
-    // Per-user lock: two quick requests cannot create two puzzles.
-    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.userId]);
-    const [rows] = await conn.query(`${ROUND_SELECT} WHERE user_id = ? AND status = 'active'`, [req.userId]);
-    let live = null;
-    for (const r of rows) {
-      if (!live && Number(r.remaining) > 0) live = r;
-      else await closeAsExpired(conn, r);
-    }
-    if (live) return live;
+  const now = new Date();
+  const rounds = roundsCol();
 
-    const puzzle = await fetchPuzzle();
-    const id = randomUUID();
-    await conn.query(
-      `INSERT INTO rounds (id, user_id, solution, decoy, image, started_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, NOW(3), DATE_ADD(NOW(3), INTERVAL ? SECOND))`,
-      [id, req.userId, puzzle.solution, pickDecoy(puzzle.solution), puzzle.image, ROUND_SECONDS]
-    );
-    const [[fresh]] = await conn.query(`${ROUND_SELECT} WHERE id = ?`, [id]);
-    return fresh;
-  });
-  res.json({ round: view(round) });
+  // Close any active round that already ran out of time.
+  const stale = await rounds.findOne({ userId: req.userId, status: 'active', expiresAt: { $lte: now } });
+  if (stale) {
+    await expireRound(stale._id, req.userId, now);
+  }
+
+  // Resume live active round if one exists.
+  const live = await rounds.findOne({ userId: req.userId, status: 'active', expiresAt: { $gt: now } });
+  if (live) return res.json({ round: view(live, now) });
+
+  const puzzle = await fetchPuzzle();
+  const startedAt = new Date();
+  const doc = {
+    _id: randomUUID(),
+    userId: req.userId,
+    solution: puzzle.solution,
+    decoy: pickDecoy(puzzle.solution),
+    image: puzzle.image,
+    status: 'active',
+    attempts: 0,
+    hintsUsed: 0,
+    pointsAwarded: 0,
+    startedAt,
+    expiresAt: new Date(startedAt.getTime() + ROUND_SECONDS * 1000),
+    finishedAt: null,
+  };
+
+  try {
+    await rounds.insertOne(doc);
+    return res.json({ round: view(doc, startedAt) });
+  } catch (err) {
+    // Partial unique index prevents two active rounds for the same user under concurrent requests.
+    if (err.code === 11000) {
+      const winner = await rounds.findOne({ userId: req.userId, status: 'active' });
+      if (winner) return res.json({ round: view(winner, new Date()) });
+    }
+    throw err;
+  }
 }));
 
 // Check on a round (used when the countdown reaches zero).
 router.get('/rounds/:id', validate(idParams, 'params'), asyncHandler(async (req, res) => {
-  const out = await withTransaction(async (conn) => {
-    const r = await lockRound(conn, req.params.id, req.userId);
-    if (r.status === 'active' && Number(r.remaining) <= 0) {
-      await closeAsExpired(conn, r);
-      return { status: 'expired', solution: r.solution, user: await userStats(conn, req.userId) };
-    }
-    if (r.status === 'active') return { status: 'active', round: view(r) };
-    return { status: r.status, solution: r.solution };
-  });
-  res.json(out);
+  const now = new Date();
+  const r = await findOwnRound(req.params.id, req.userId);
+  if (r.status === 'active' && r.expiresAt <= now) {
+    return res.json(await expireRound(r._id, req.userId, now));
+  }
+  if (r.status === 'active') return res.json({ status: 'active', round: view(r, now) });
+  res.json({ status: r.status, solution: r.solution });
 }));
 
 // Reveal the next hint (strictly in order: 1, 2, 3).
 router.post('/rounds/:id/hint', validate(idParams, 'params'), asyncHandler(async (req, res) => {
-  const out = await withTransaction(async (conn) => {
-    const r = await lockRound(conn, req.params.id, req.userId);
-    if (r.status !== 'active') throw new AppError(409, 'This round is already finished.');
-    if (Number(r.remaining) <= 0) {
-      await closeAsExpired(conn, r);
-      return { status: 'expired', solution: r.solution, user: await userStats(conn, req.userId) };
+  const now = new Date();
+  const r = await findOwnRound(req.params.id, req.userId);
+  if (r.status !== 'active') throw new AppError(409, 'This round is already finished.');
+  if (r.expiresAt <= now) return res.json(await expireRound(r._id, req.userId, now));
+  if (r.hintsUsed >= 3) throw new AppError(409, 'No hints left for this puzzle.');
+
+  const updated = await roundsCol().findOneAndUpdate(
+    { _id: r._id, userId: req.userId, status: 'active', expiresAt: { $gt: now }, hintsUsed: { $lt: 3 } },
+    { $inc: { hintsUsed: 1 } },
+    { returnDocument: 'after' }
+  );
+
+  if (!updated) {
+    const latest = await findOwnRound(req.params.id, req.userId);
+    if (latest.status === 'active' && latest.expiresAt <= now) {
+      return res.json(await expireRound(latest._id, req.userId, now));
     }
-    if (r.hints_used >= 3) throw new AppError(409, 'No hints left for this puzzle.');
-    const level = r.hints_used + 1;
-    await conn.query('UPDATE rounds SET hints_used = ? WHERE id = ?', [level, r.id]);
-    return {
-      status: 'active',
-      level,
-      hint: buildHint(level, r.solution, r.decoy),
-      basePoints: basePoints(level, r.attempts),
-    };
+    if (latest.status !== 'active') throw new AppError(409, 'This round is already finished.');
+    throw new AppError(409, 'No hints left for this puzzle.');
+  }
+
+  res.json({
+    status: 'active',
+    level: updated.hintsUsed,
+    hint: buildHint(updated.hintsUsed, updated.solution, updated.decoy),
+    basePoints: basePoints(updated.hintsUsed, updated.attempts),
   });
-  res.json(out);
 }));
 
 // Submit a guess. The server decides if it is right and how many points it is worth.
 router.post('/rounds/:id/answer', answerLimiter, validate(idParams, 'params'), validate(answerBody), asyncHandler(async (req, res) => {
   const { digit } = req.body;
-  const out = await withTransaction(async (conn) => {
-    const r = await lockRound(conn, req.params.id, req.userId);
-    if (r.status !== 'active') throw new AppError(409, 'This round is already finished.');
+  const now = new Date();
+  const r = await findOwnRound(req.params.id, req.userId);
+  if (r.status !== 'active') throw new AppError(409, 'This round is already finished.');
+  if (r.expiresAt <= now) return res.json(await expireRound(r._id, req.userId, now));
 
-    if (Number(r.remaining) <= 0) {
-      await closeAsExpired(conn, r);
-      return { status: 'expired', solution: r.solution, user: await userStats(conn, req.userId) };
+  if (digit === r.solution) {
+    // Atomically transition active -> won so double-scoring is impossible.
+    const prev = await roundsCol().findOneAndUpdate(
+      { _id: r._id, userId: req.userId, status: 'active', expiresAt: { $gt: now } },
+      [{ $set: { status: 'won', attempts: { $add: ['$attempts', 1] }, finishedAt: now } }],
+      { returnDocument: 'before' }
+    );
+    if (!prev) {
+      const latest = await findOwnRound(req.params.id, req.userId);
+      if (latest.status === 'active' && latest.expiresAt <= now) {
+        return res.json(await expireRound(latest._id, req.userId, now));
+      }
+      throw new AppError(409, 'This round is already finished.');
     }
 
-    const attempts = r.attempts + 1;
+    const elapsedSeconds = Math.max(0, (now.getTime() - prev.startedAt.getTime()) / 1000);
+    const streaked = await usersCol().findOneAndUpdate(
+      { _id: req.userId },
+      [
+        {
+          $set: {
+            currentStreak: { $add: ['$currentStreak', 1] },
+            bestStreak: { $max: ['$bestStreak', { $add: ['$currentStreak', 1] }] },
+            roundsPlayed: { $add: ['$roundsPlayed', 1] },
+            roundsWon: { $add: ['$roundsWon', 1] },
+          },
+        },
+      ],
+      { returnDocument: 'after' }
+    );
 
-    if (digit === r.solution) {
-      const [[u]] = await conn.query('SELECT current_streak FROM users WHERE id = ? FOR UPDATE', [req.userId]);
-      const newStreak = u.current_streak + 1;
-      const points = scoreWin({
-        hintsUsed: r.hints_used,
-        wrongAttempts: r.attempts,
-        elapsedSeconds: Number(r.elapsed),
-        newStreak,
-      });
-      await conn.query(
-        "UPDATE rounds SET status = 'won', attempts = ?, points_awarded = ?, finished_at = NOW(3) WHERE id = ?",
-        [attempts, points.total, r.id]
-      );
-      await conn.query(
-        `UPDATE users SET total_points = total_points + ?, current_streak = ?,
-           best_streak = GREATEST(best_streak, ?), rounds_played = rounds_played + 1,
-           rounds_won = rounds_won + 1 WHERE id = ?`,
-        [points.total, newStreak, newStreak, req.userId]
-      );
-      return { status: 'won', solution: r.solution, points, user: await userStats(conn, req.userId) };
+    const points = scoreWin({
+      hintsUsed: prev.hintsUsed,
+      wrongAttempts: prev.attempts,
+      elapsedSeconds,
+      newStreak: streaked.currentStreak,
+    });
+
+    const finalUser = await usersCol().findOneAndUpdate(
+      { _id: req.userId },
+      { $inc: { totalPoints: points.total } },
+      { returnDocument: 'after' }
+    );
+    await roundsCol().updateOne({ _id: r._id }, { $set: { pointsAwarded: points.total } });
+
+    return res.json({
+      status: 'won',
+      solution: prev.solution,
+      points,
+      user: statsFromUser(finalUser),
+    });
+  }
+
+  // Wrong answer: atomically increment attempts and transition to 'lost' on the final try.
+  const updated = await roundsCol().findOneAndUpdate(
+    { _id: r._id, userId: req.userId, status: 'active', expiresAt: { $gt: now }, attempts: { $lt: MAX_ATTEMPTS } },
+    [
+      { $set: { attempts: { $add: ['$attempts', 1] } } },
+      {
+        $set: {
+          status: { $cond: [{ $gte: ['$attempts', MAX_ATTEMPTS] }, 'lost', 'active'] },
+          finishedAt: { $cond: [{ $gte: ['$attempts', MAX_ATTEMPTS] }, now, null] },
+        },
+      },
+    ],
+    { returnDocument: 'after' }
+  );
+
+  if (!updated) {
+    const latest = await findOwnRound(req.params.id, req.userId);
+    if (latest.status === 'active' && latest.expiresAt <= now) {
+      return res.json(await expireRound(latest._id, req.userId, now));
     }
+    throw new AppError(409, 'This round is already finished.');
+  }
 
-    if (attempts >= MAX_ATTEMPTS) {
-      await conn.query(
-        "UPDATE rounds SET status = 'lost', attempts = ?, finished_at = NOW(3) WHERE id = ?",
-        [attempts, r.id]
-      );
-      await conn.query('UPDATE users SET current_streak = 0, rounds_played = rounds_played + 1 WHERE id = ?', [req.userId]);
-      return { status: 'lost', solution: r.solution, user: await userStats(conn, req.userId) };
-    }
+  if (updated.status === 'lost') {
+    const updatedUser = await usersCol().findOneAndUpdate(
+      { _id: req.userId },
+      { $set: { currentStreak: 0 }, $inc: { roundsPlayed: 1 } },
+      { returnDocument: 'after' }
+    );
+    return res.json({ status: 'lost', solution: updated.solution, user: statsFromUser(updatedUser) });
+  }
 
-    await conn.query('UPDATE rounds SET attempts = ? WHERE id = ?', [attempts, r.id]);
-    return {
-      status: 'wrong',
-      attempts,
-      attemptsLeft: MAX_ATTEMPTS - attempts,
-      basePoints: basePoints(r.hints_used, attempts),
-    };
+  res.json({
+    status: 'wrong',
+    attempts: updated.attempts,
+    attemptsLeft: MAX_ATTEMPTS - updated.attempts,
+    basePoints: basePoints(updated.hintsUsed, updated.attempts),
   });
-  res.json(out);
 }));
 
 export default router;

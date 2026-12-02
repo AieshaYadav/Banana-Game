@@ -1,7 +1,8 @@
 // Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
 import jwt from 'jsonwebtoken';
+import { ObjectId } from 'mongodb';
 import { config } from '../config.js';
-import { pool } from '../db.js';
+import { usersCol } from '../db.js';
 import { AppError, asyncHandler } from '../errors.js';
 
 export const COOKIE_NAME = 'bq_token';
@@ -15,7 +16,7 @@ export const cookieOptions = {
 };
 
 export function issueToken(res, userId) {
-  const token = jwt.sign({ sub: userId }, config.jwtSecret, { expiresIn: '7d', algorithm: 'HS256' });
+  const token = jwt.sign({ sub: userId.toHexString() }, config.jwtSecret, { expiresIn: '7d', algorithm: 'HS256' });
   res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: SEVEN_DAYS_MS });
 }
 
@@ -24,8 +25,9 @@ async function readUser(req) {
   if (!token) return null;
   try {
     const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
-    const [rows] = await pool.query('SELECT id FROM users WHERE id = ?', [payload.sub]);
-    return rows[0] ?? null;
+    if (typeof payload.sub !== 'string' || !ObjectId.isValid(payload.sub)) return null;
+    const user = await usersCol().findOne({ _id: new ObjectId(payload.sub) }, { projection: { _id: 1 } });
+    return user ?? null;
   } catch {
     return null;
   }
@@ -34,11 +36,11 @@ async function readUser(req) {
 export const requireAuth = asyncHandler(async (req, _res, next) => {
   const user = await readUser(req);
   if (!user) throw new AppError(401, 'Please log in to continue.');
-  req.userId = user.id;
+  req.userId = user._id;
   next();
 });
 
 export const optionalAuth = asyncHandler(async (req, _res, next) => {
-  req.userId = (await readUser(req))?.id ?? null;
+  req.userId = (await readUser(req))?._id ?? null;
   next();
 });
