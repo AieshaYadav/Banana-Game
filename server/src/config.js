@@ -1,5 +1,22 @@
 // Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
-import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const envPath = path.join(serverDir, '.env');
+const examplePath = path.join(serverDir, '.env.example');
+
+// In development, bootstrap a local .env from .env.example on first launch so fresh clones/ZIPs run smoothly.
+if (process.env.NODE_ENV !== 'production' && !fs.existsSync(envPath) && fs.existsSync(examplePath)) {
+  const secret = crypto.randomBytes(48).toString('hex');
+  const template = fs.readFileSync(examplePath, 'utf8').replace('JWT_SECRET=', `JWT_SECRET=${secret}`);
+  fs.writeFileSync(envPath, template);
+}
+
+dotenv.config({ path: envPath });
 
 function required(name) {
   const value = process.env[name];

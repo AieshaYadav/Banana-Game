@@ -13,7 +13,8 @@ A public landing page and login-protected puzzle game built on Marc Conrad's **B
 ## 2. Database setup
 No SQL script is required: on startup, `server/src/db.js` connects to MongoDB and automatically creates the `users`, `rounds`, and `announcements` collections along with their unique, partial, and leaderboard indexes in `banana_quest`.
 
-## 3. Configure the server
+## 3. Configure the server (automatic in dev)
+In development, starting the server automatically creates `server/.env` from `.env.example` with a fresh `JWT_SECRET` if one does not exist yet. To configure values manually:
 ```bash
 cd server
 cp .env.example .env          # Windows: copy .env.example .env
