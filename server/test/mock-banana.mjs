@@ -8,6 +8,7 @@ const TINY = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDw
 const file = process.env.PUZZLE_IMAGE;
 const PNG_B64 = file && fs.existsSync(file) ? fs.readFileSync(file).toString('base64') : TINY;
 const mode = process.env.MOCK_MODE || 'base64';
+const port = Number(process.env.MOCK_PORT || 5055);
 let last = null;
 
 http.createServer((req, res) => {
@@ -15,6 +16,6 @@ http.createServer((req, res) => {
   if (req.url.startsWith('/img.png')) { res.setHeader('Content-Type', 'image/png'); return res.end(Buffer.from(PNG_B64, 'base64')); }
   last = Math.floor(Math.random() * 10);
   res.setHeader('Content-Type', 'application/json');
-  const question = mode === 'link' ? 'http://127.0.0.1:5055/img.png' : PNG_B64;
+  const question = mode === 'link' ? `http://127.0.0.1:${port}/img.png` : PNG_B64;
   res.end(JSON.stringify({ question, solution: last }));
-}).listen(5055);
+}).listen(port);

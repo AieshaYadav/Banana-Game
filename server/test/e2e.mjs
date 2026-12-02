@@ -1,5 +1,6 @@
 // Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
 const B = process.env.API_URL || 'http://localhost:4000/api';
+const M = process.env.MOCK_URL || 'http://127.0.0.1:5055';
 const jar = {};
 async function call(who, method, path, body, extraHeaders = {}) {
   const res = await fetch(B + path, {
@@ -13,7 +14,7 @@ async function call(who, method, path, body, extraHeaders = {}) {
   let data; try { data = JSON.parse(text); } catch { data = text; }
   return { status: res.status, data, headers: res.headers, text };
 }
-const last = async () => (await (await fetch('http://127.0.0.1:5055/last')).json()).solution;
+const last = async () => (await (await fetch(`${M}/last`)).json()).solution;
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name} ${cond ? '' : extra}`); };
 
@@ -137,3 +138,4 @@ ok('no X-Powered-By header, helmet headers present', !r.headers.get('x-powered-b
 r = await call('x', 'GET', '/nope');
 ok('unknown API route -> JSON 404', r.status === 404);
 console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail > 0 ? 1 : 0);

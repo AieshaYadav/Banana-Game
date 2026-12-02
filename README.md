@@ -56,7 +56,12 @@ Open http://localhost:5173, create an account and play.
 | Information leaks | Helmet security headers, no stack traces to the browser, request size limit, least-privilege DB user. |
 
 ## Tests
-`server/test/e2e.mjs` runs 45 checks (auth, hints, scoring, leaderboard, security) against a fake Banana API:
+Run all automated **unit tests + 45 E2E integration & security checks** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
+```bash
+cd server
+npm run test:auto
+```
+Or run the unit tests alone (`npm run test:unit`) or run the 3 terminals manually:
 ```bash
 cd server
 npm run test:mock     # terminal A: fake Banana API on port 5055 (MOCK_MODE=link imitates the real API)
