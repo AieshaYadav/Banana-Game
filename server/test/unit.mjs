@@ -5,11 +5,13 @@ import { buildHint, buildHints, pickDecoy } from '../src/services/hints.js';
 import { basePoints, scoreWin, speedBonus, streakBonus } from '../src/services/scoring.js';
 import { toAdminUser, toOwnUser } from '../src/services/users.js';
 
-test('basePoints deducts hints and wrong attempts with a floor of 10', () => {
+test('basePoints deducts hints, 50-50, and wrong attempts with a floor of 10', () => {
   assert.equal(basePoints(0, 0), 100);
   assert.equal(basePoints(1, 0), 85);
+  assert.equal(basePoints(0, 0, true), 75);
+  assert.equal(basePoints(1, 1, true), 50);
   assert.equal(basePoints(3, 1), 45);
-  assert.equal(basePoints(3, 5), 10);
+  assert.equal(basePoints(3, 5, true), 10);
 });
 
 test('speedBonus awards +25 within 10s, 0 at 40s+, and interpolates in between', () => {

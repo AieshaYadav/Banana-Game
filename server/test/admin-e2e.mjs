@@ -40,10 +40,12 @@ r = await call('dave', 'GET', '/admin/users');
 ok('player blocked from admin users (403)', r.status === 403);
 r = await call('dave', 'POST', '/admin/announcements', { title: 'Test', body: 'Should fail', level: 'info' });
 ok('player blocked from creating announcement (403)', r.status === 403);
+r = await call('x', 'POST', '/auth/login', { identifier: 'dave', password: 'correct horse 42', portal: 'admin' });
+ok('player blocked from Admin portal login (403)', r.status === 403);
 
-// Login as seeded admin
-r = await call('boss', 'POST', '/auth/login', { identifier: process.env.TEST_ADMIN_USER || 'boss', password: process.env.TEST_ADMIN_PASS || 'admin pass 42' });
-ok('admin login succeeds with admin role', r.status === 200 && r.data.user.role === 'admin', JSON.stringify(r.data));
+// Login as seeded admin via Admin portal
+r = await call('boss', 'POST', '/auth/login', { identifier: process.env.TEST_ADMIN_USER || 'boss', password: process.env.TEST_ADMIN_PASS || 'admin pass 42', portal: 'admin' });
+ok('admin portal login succeeds with admin role', r.status === 200 && r.data.user.role === 'admin', JSON.stringify(r.data));
 
 r = await call('boss', 'GET', '/admin/overview');
 ok('admin overview returns stats & activity without solution leaks', r.status === 200 && typeof r.data.stats.totalUsers === 'number' && !/solution|decoy/i.test(r.text));

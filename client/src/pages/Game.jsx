@@ -123,13 +123,38 @@ export default function Game() {
     }
   };
 
-  // Keyboard: 0-9 pick a digit, Enter checks, H reveals a hint.
+  const useFiftyFifty = async () => {
+    if (busy || phase !== 'playing' || round.fiftyFiftyUsed) return;
+    setBusy(true);
+    try {
+      const res = await api.fiftyFifty(round.id);
+      if (res.status === 'expired') { finish(res); return; }
+      setRound((r) => ({
+        ...r,
+        fiftyFiftyUsed: true,
+        fiftyFiftyOptions: res.fiftyFiftyOptions,
+        basePoints: res.basePoints,
+      }));
+      setSelected((cur) => (res.fiftyFiftyOptions.includes(cur) ? cur : null));
+    } catch (e) {
+      setNotice({ type: 'error', text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Keyboard: 0-9 pick a digit, Enter checks, H reveals a hint, F triggers 50-50.
   useEffect(() => {
     const onKey = (e) => {
       if (phase !== 'playing' || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^[0-9]$/.test(e.key)) setSelected(Number(e.key));
-      else if (e.key === 'Enter') { e.preventDefault(); submit(); }
+      if (/^[0-9]$/.test(e.key)) {
+        const d = Number(e.key);
+        if (!roundRef.current?.fiftyFiftyOptions || roundRef.current.fiftyFiftyOptions.includes(d)) {
+          setSelected(d);
+        }
+      } else if (e.key === 'Enter') { e.preventDefault(); submit(); }
       else if (e.key.toLowerCase() === 'h') takeHint();
+      else if (e.key.toLowerCase() === 'f') useFiftyFifty();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -247,12 +272,41 @@ export default function Game() {
               </div>
 
               <div className="pad" role="group" aria-label="Choose the missing digit">
-                {DIGITS.map((d) => (
-                  <button key={d} type="button" className="digit" aria-pressed={selected === d} onClick={() => setSelected(d)}>
-                    {d}
-                  </button>
-                ))}
+                {DIGITS.map((d) => {
+                  const eliminated = Array.isArray(round.fiftyFiftyOptions) && !round.fiftyFiftyOptions.includes(d);
+                  const isFiftyChoice = Array.isArray(round.fiftyFiftyOptions) && round.fiftyFiftyOptions.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      className={`digit${eliminated ? ' eliminated' : ''}${isFiftyChoice ? ' choice-5050' : ''}`}
+                      aria-pressed={selected === d}
+                      disabled={eliminated}
+                      onClick={() => setSelected(d)}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
               </div>
+
+              {Array.isArray(round.fiftyFiftyOptions) && (
+                <div className="fifty-banner" role="status">
+                  <span>50-50 Active — Possible answers:</span>
+                  <div className="fifty-choices">
+                    {round.fiftyFiftyOptions.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        className={`fifty-chip${selected === opt ? ' on' : ''}`}
+                        onClick={() => setSelected(opt)}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="actions">
                 <button className="btn btn-primary" onClick={submit} disabled={selected === null || busy}>
@@ -260,6 +314,9 @@ export default function Game() {
                 </button>
                 <button className="btn" onClick={takeHint} disabled={busy || round.hintsUsed >= 3}>
                   {round.hintsUsed >= 3 ? 'No hints left' : <>Hint {round.hintsUsed + 1}/3 (−15) <span className="kbd-cap">H</span></>}
+                </button>
+                <button className="btn btn-fifty" onClick={useFiftyFifty} disabled={busy || round.fiftyFiftyUsed}>
+                  {round.fiftyFiftyUsed ? '50-50 Active' : <>50-50 (−25) <span className="kbd-cap">F</span></>}
                 </button>
               </div>
               <p className="muted small center">Plus up to +25 speed &amp; +25 streak bonuses.</p>

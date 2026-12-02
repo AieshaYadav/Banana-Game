@@ -46,8 +46,9 @@ npm run make-admin -- <username-or-email>
 - You must be logged in to play. Every `/api/game` route is protected.
 - 90 seconds per puzzle, 3 tries. Wrong answer = the puzzle card shakes, the **whole screen shakes** (laptops), and Android phones also vibrate.
 - Hints (key **H**): 1) even/odd, 2) which half (0-4 / 5-9), 3) two candidates. Each costs 15 points.
-- Points = 100 − 15 per hint − 10 per wrong try (minimum 10) + speed bonus (up to 25) + streak bonus (+5 per win in a row, up to 25).
-- Keyboard: **0-9** choose, **Enter** check, **H** hint.
+- 50-50 option (key **F**): narrows the keypad down to 2 possible answers once per round (costs 25 points).
+- Points = 100 − 15 per hint − 25 if 50-50 used − 10 per wrong try (minimum 10) + speed bonus (up to 25) + streak bonus (+5 per win in a row, up to 25).
+- Keyboard: **0-9** choose, **Enter** check, **H** hint, **F** 50-50.
 
 ## Security design (explain this in your video)
 | Risk | What the code does |
@@ -64,7 +65,7 @@ npm run make-admin -- <username-or-email>
 | Information leaks | Helmet security headers, no stack traces to the browser, request size limit, least-privilege DB user. |
 
 ## Tests
-Run all automated **8 unit tests + 45 core E2E checks + 22 admin/RBAC checks (75 total)** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
+Run all automated **8 unit tests + 50 core E2E checks + 23 admin/RBAC checks (81 total)** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
 ```bash
 cd server
 npm run test:auto

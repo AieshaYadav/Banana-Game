@@ -24,6 +24,7 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'Enter your username or email.').max(255),
   password: z.string().min(1, 'Enter your password.').max(72),
+  portal: z.enum(['player', 'admin']).optional(),
 });
 
 router.post('/register', authLimiter, validate(registerSchema), asyncHandler(async (req, res) => {
@@ -57,7 +58,7 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
 }));
 
 router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (req, res) => {
-  const { identifier, password } = req.body;
+  const { identifier, password, portal } = req.body;
   const user = await usersCol().findOne({
     $or: [{ username: identifier }, { email: identifier.toLowerCase() }],
   });
@@ -65,6 +66,9 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
   // Same message for "no such user" and "wrong password"
   if (!user || !ok) throw new AppError(401, 'Incorrect username/email or password.');
   if (user.disabled) throw new AppError(403, 'Your account has been suspended.');
+  if (portal === 'admin' && user.role !== 'admin') {
+    throw new AppError(403, 'Admin privileges are required to sign in through the Admin portal.');
+  }
   issueToken(res, user._id);
   res.json({ user: toOwnUser(user) });
 }));

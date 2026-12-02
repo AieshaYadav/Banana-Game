@@ -102,6 +102,23 @@ r = await call('a', 'POST', '/game/rounds'); const s2 = await last();
 a = await call('a', 'POST', `/game/rounds/${r.data.round.id}/answer`, { digit: s2 });
 ok('second win: 100 + 25 speed + 5 streak = 130', a.data.points?.total === 130 && a.data.user.currentStreak === 2 && a.data.user.totalPoints === 200, JSON.stringify(a.data));
 
+// 50-50 lifeline: narrows choices to 2 digits (solution + decoy), deducts 25 base points, works once per round
+await call('e', 'POST', '/auth/register', { username: 'eve', email: 'eve@example.com', password: 'correct horse 42' });
+r = await call('e', 'POST', '/game/rounds'); const esol = await last(); const eround = r.data.round;
+ok('fresh round starts with fiftyFiftyUsed false', eround.fiftyFiftyUsed === false && eround.fiftyFiftyOptions === null);
+let ff = await call('e', 'POST', `/game/rounds/${eround.id}/fifty-fifty`);
+ok('50-50 returns 2 options containing solution and lowers basePoints to 75',
+  ff.status === 200 && ff.data.fiftyFiftyUsed === true && Array.isArray(ff.data.fiftyFiftyOptions)
+  && ff.data.fiftyFiftyOptions.length === 2 && ff.data.fiftyFiftyOptions.includes(esol) && ff.data.basePoints === 75,
+  JSON.stringify(ff.data));
+const resumed = await call('e', 'POST', '/game/rounds');
+ok('resuming round persists 50-50 options',
+  resumed.data.round.fiftyFiftyUsed === true && JSON.stringify(resumed.data.round.fiftyFiftyOptions) === JSON.stringify(ff.data.fiftyFiftyOptions));
+ff = await call('e', 'POST', `/game/rounds/${eround.id}/fifty-fifty`);
+ok('second 50-50 refused (409)', ff.status === 409);
+a = await call('e', 'POST', `/game/rounds/${eround.id}/answer`, { digit: esol });
+ok('win after 50-50 computes 75 base + 25 speed = 100', a.data.status === 'won' && a.data.points.base === 75 && a.data.points.total === 100, JSON.stringify(a.data));
+
 // --- leaderboard ---
 r = await call('a', 'GET', '/leaderboard?period=all');
 ok('leaderboard sorted from DB, alice first with 200', r.data.entries[0].displayName === 'alice' && r.data.entries[0].points === 200 && r.data.entries[0].isYou === true, JSON.stringify(r.data));

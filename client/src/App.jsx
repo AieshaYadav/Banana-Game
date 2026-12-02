@@ -31,7 +31,7 @@ function AdminOnly({ children }) {
   const location = useLocation();
   if (loading) return <p className="muted center">Loading…</p>;
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname, reason: 'Log in with an admin account.' }} />;
+    return <Navigate to="/login?role=admin" replace state={{ from: location.pathname, reason: 'Sign in directly with your administrator credentials.' }} />;
   }
   if (user.role !== 'admin') {
     return (

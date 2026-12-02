@@ -1,7 +1,7 @@
 // Code generated with AI assistance (Claude, Anthropic / Gemini), declared per the CIS046-3 brief.
 import { motion } from 'framer-motion';
-import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 
 export default function AuthPage({ mode }) {
@@ -9,20 +9,45 @@ export default function AuthPage({ mode }) {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [portal, setPortal] = useState(() => (!isRegister && searchParams.get('role') === 'admin' ? 'admin' : 'player'));
   const [form, setForm] = useState({ username: '', email: '', identifier: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (isRegister) {
+      setPortal('player');
+      return;
+    }
+    setPortal(searchParams.get('role') === 'admin' ? 'admin' : 'player');
+  }, [isRegister, searchParams]);
+
+  const isAdminPortal = !isRegister && portal === 'admin';
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const switchPortal = (nextPortal) => {
+    setError('');
+    setPortal(nextPortal);
+    setSearchParams(nextPortal === 'admin' ? { role: 'admin' } : {}, { replace: true });
+  };
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      if (isRegister) await register({ username: form.username, email: form.email, password: form.password });
-      else await login({ identifier: form.identifier, password: form.password });
-      navigate(location.state?.from || '/', { replace: true });
+      if (isRegister) {
+        await register({ username: form.username, email: form.email, password: form.password });
+        navigate(location.state?.from || '/', { replace: true });
+      } else {
+        await login({
+          identifier: form.identifier,
+          password: form.password,
+          ...(isAdminPortal ? { portal: 'admin' } : {}),
+        });
+        navigate(location.state?.from || (isAdminPortal ? '/admin' : '/'), { replace: true });
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -33,21 +58,56 @@ export default function AuthPage({ mode }) {
   return (
     <motion.div className="auth-shell auth-layout" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
       <div className="auth-hero">
-        <span className="auth-eyebrow">🍌 Arcade Number Puzzle</span>
-        <h1>{isRegister ? 'Join Banana Quest' : 'Welcome back, player'}</h1>
+        <span className="auth-eyebrow">{isAdminPortal ? '🛡️ Administrator Portal' : '🍌 Arcade Number Puzzle'}</span>
+        <h1>{isRegister ? 'Join Banana Quest' : isAdminPortal ? 'Admin Sign In' : 'Welcome back, player'}</h1>
         <p className="muted">
           {isRegister
             ? 'Spot the missing digit before the 90-second timer runs dry.'
-            : 'Sign in to continue your streak and climb the leaderboard.'}
+            : isAdminPortal
+              ? 'Administrators sign in directly with existing credentials — no account creation needed.'
+              : 'Sign in to continue your streak and climb the leaderboard.'}
         </p>
         <div className="auth-features">
-          <span>⚡ 90s Rounds</span>
-          <span>💡 3 Smart Hints</span>
-          <span>🏆 Weekly Ranks</span>
+          {isAdminPortal ? (
+            <>
+              <span>🛡️ RBAC Controls</span>
+              <span>👥 User Moderation</span>
+              <span>📣 Announcements</span>
+            </>
+          ) : (
+            <>
+              <span>⚡ 90s Rounds</span>
+              <span>💡 3 Hints + 50-50</span>
+              <span>🏆 Weekly Ranks</span>
+            </>
+          )}
         </div>
       </div>
 
       <form className="card auth" onSubmit={onSubmit} noValidate>
+        {!isRegister && (
+          <div className="role-chooser auth-role-chooser" role="tablist" aria-label="Account type">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isAdminPortal}
+              className={`role-tab${!isAdminPortal ? ' on' : ''}`}
+              onClick={() => switchPortal('player')}
+            >
+              🎮 Player
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isAdminPortal}
+              className={`role-tab${isAdminPortal ? ' on' : ''}`}
+              onClick={() => switchPortal('admin')}
+            >
+              🛡️ Admin
+            </button>
+          </div>
+        )}
+
         {location.state?.reason && !error && <p className="notice info">{location.state.reason}</p>}
         {error && <p className="notice error" role="alert">{error}</p>}
 
@@ -63,8 +123,8 @@ export default function AuthPage({ mode }) {
             </label>
           </>
         ) : (
-          <label className="field">Username or email
-            <input value={form.identifier} onChange={set('identifier')} autoComplete="username" placeholder="banana_ace or you@example.com" required />
+          <label className="field">{isAdminPortal ? 'Admin username or email' : 'Username or email'}
+            <input value={form.identifier} onChange={set('identifier')} autoComplete="username" placeholder={isAdminPortal ? 'admin username or email' : 'banana_ace or you@example.com'} required />
           </label>
         )}
 
@@ -73,9 +133,17 @@ export default function AuthPage({ mode }) {
           {isRegister && <small>At least 8 characters.</small>}
         </label>
 
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'}</button>
+        <button className="btn btn-primary" disabled={busy}>
+          {busy ? 'Please wait…' : isRegister ? 'Create account' : isAdminPortal ? 'Sign in as Admin' : 'Log in'}
+        </button>
         <p className="small center muted">
-          {isRegister ? <>Already playing? <Link to="/login">Log in</Link></> : <>New here? <Link to="/register">Create an account</Link></>}
+          {isRegister ? (
+            <>Already playing? <Link to="/login">Log in</Link> · <Link to="/login?role=admin">Admin sign in</Link></>
+          ) : isAdminPortal ? (
+            <>No sign-up needed — admin accounts are provisioned directly. <button type="button" className="link-btn" onClick={() => switchPortal('player')}>Switch to Player</button></>
+          ) : (
+            <>New here? <Link to="/register">Create a player account</Link></>
+          )}
         </p>
       </form>
     </motion.div>

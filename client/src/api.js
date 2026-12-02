@@ -34,6 +34,7 @@ export const api = {
   startRound: () => request('/game/rounds', { method: 'POST' }),
   getRound: (id) => request(`/game/rounds/${id}`),
   hint: (id) => request(`/game/rounds/${id}/hint`, { method: 'POST' }),
+  fiftyFifty: (id) => request(`/game/rounds/${id}/fifty-fifty`, { method: 'POST' }),
   answer: (id, digit) => request(`/game/rounds/${id}/answer`, { method: 'POST', body: { digit } }),
 
   leaderboard: (period) => request(`/leaderboard?period=${period}`),

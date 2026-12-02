@@ -22,8 +22,13 @@ function remainingSecondsOf(round, now = new Date()) {
   return Math.ceil(ms / 1000);
 }
 
+function fiftyFiftyPair(r) {
+  return [r.solution, r.decoy].sort((a, b) => a - b);
+}
+
 // What the browser may see about an ACTIVE round. No solution, no decoy.
 function view(r, now = new Date()) {
+  const fiftyFiftyUsed = Boolean(r.fiftyFiftyUsed);
   return {
     id: r._id,
     image: r.image,
@@ -31,7 +36,9 @@ function view(r, now = new Date()) {
     maxAttempts: MAX_ATTEMPTS,
     hintsUsed: r.hintsUsed,
     hints: buildHints(r.hintsUsed, r.solution, r.decoy),
-    basePoints: basePoints(r.hintsUsed, r.attempts),
+    fiftyFiftyUsed,
+    fiftyFiftyOptions: fiftyFiftyUsed ? fiftyFiftyPair(r) : null,
+    basePoints: basePoints(r.hintsUsed, r.attempts, fiftyFiftyUsed),
     remainingSeconds: remainingSecondsOf(r, now),
     totalSeconds: ROUND_SECONDS,
   };
@@ -106,6 +113,7 @@ router.post('/rounds', asyncHandler(async (req, res) => {
     status: 'active',
     attempts: 0,
     hintsUsed: 0,
+    fiftyFiftyUsed: false,
     pointsAwarded: 0,
     startedAt,
     expiresAt: new Date(startedAt.getTime() + ROUND_SECONDS * 1000),
@@ -163,7 +171,38 @@ router.post('/rounds/:id/hint', validate(idParams, 'params'), asyncHandler(async
     status: 'active',
     level: updated.hintsUsed,
     hint: buildHint(updated.hintsUsed, updated.solution, updated.decoy),
-    basePoints: basePoints(updated.hintsUsed, updated.attempts),
+    basePoints: basePoints(updated.hintsUsed, updated.attempts, Boolean(updated.fiftyFiftyUsed)),
+  });
+}));
+
+// Narrow choices down to 2 digits (solution + decoy) once per round.
+router.post('/rounds/:id/fifty-fifty', validate(idParams, 'params'), asyncHandler(async (req, res) => {
+  const now = new Date();
+  const r = await findOwnRound(req.params.id, req.userId);
+  if (r.status !== 'active') throw new AppError(409, 'This round is already finished.');
+  if (r.expiresAt <= now) return res.json(await expireRound(r._id, req.userId, now));
+  if (r.fiftyFiftyUsed) throw new AppError(409, '50-50 has already been used for this puzzle.');
+
+  const updated = await roundsCol().findOneAndUpdate(
+    { _id: r._id, userId: req.userId, status: 'active', expiresAt: { $gt: now }, fiftyFiftyUsed: { $ne: true } },
+    { $set: { fiftyFiftyUsed: true } },
+    { returnDocument: 'after' }
+  );
+
+  if (!updated) {
+    const latest = await findOwnRound(req.params.id, req.userId);
+    if (latest.status === 'active' && latest.expiresAt <= now) {
+      return res.json(await expireRound(latest._id, req.userId, now));
+    }
+    if (latest.status !== 'active') throw new AppError(409, 'This round is already finished.');
+    throw new AppError(409, '50-50 has already been used for this puzzle.');
+  }
+
+  res.json({
+    status: 'active',
+    fiftyFiftyUsed: true,
+    fiftyFiftyOptions: fiftyFiftyPair(updated),
+    basePoints: basePoints(updated.hintsUsed, updated.attempts, true),
   });
 }));
 
@@ -209,6 +248,7 @@ router.post('/rounds/:id/answer', answerLimiter, validate(idParams, 'params'), v
     const points = scoreWin({
       hintsUsed: prev.hintsUsed,
       wrongAttempts: prev.attempts,
+      fiftyFiftyUsed: Boolean(prev.fiftyFiftyUsed),
       elapsedSeconds,
       newStreak: streaked.currentStreak,
     });
@@ -264,7 +304,7 @@ router.post('/rounds/:id/answer', answerLimiter, validate(idParams, 'params'), v
     status: 'wrong',
     attempts: updated.attempts,
     attemptsLeft: MAX_ATTEMPTS - updated.attempts,
-    basePoints: basePoints(updated.hintsUsed, updated.attempts),
+    basePoints: basePoints(updated.hintsUsed, updated.attempts, Boolean(updated.fiftyFiftyUsed)),
   });
 }));
 

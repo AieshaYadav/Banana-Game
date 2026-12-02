@@ -1,5 +1,6 @@
 // Code generated with AI assistance, declared per the CIS046-3 brief.
 import { motion } from 'framer-motion';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 
@@ -31,6 +32,9 @@ const FOUNDATIONS = [
 ];
 
 export default function LandingPage() {
+  const [roleMode, setRoleMode] = useState('player');
+  const isAdminMode = roleMode === 'admin';
+
   return (
     <div className="landing">
       <AnnouncementBanner />
@@ -46,13 +50,49 @@ export default function LandingPage() {
           <p className="landing-lede">
             Spot the missing number, trust your instincts and build a streak one smart guess at a time.
           </p>
-          <div className="landing-actions">
-            <Link className="btn btn-primary landing-cta" to="/register">Create your account <span aria-hidden="true">↗</span></Link>
-            <Link className="landing-secondary" to="/leaderboard">See the leaderboard <span aria-hidden="true">→</span></Link>
+
+          <div className="role-chooser" role="tablist" aria-label="Choose how to enter Banana Quest">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isAdminMode}
+              className={`role-tab${!isAdminMode ? ' on' : ''}`}
+              onClick={() => setRoleMode('player')}
+            >
+              🎮 Player
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isAdminMode}
+              className={`role-tab${isAdminMode ? ' on' : ''}`}
+              onClick={() => setRoleMode('admin')}
+            >
+              🛡️ Admin
+            </button>
           </div>
+
+          {isAdminMode ? (
+            <>
+              <p className="role-note">
+                Administrators do not need to create an account — sign in directly with your admin credentials.
+              </p>
+              <div className="landing-actions">
+                <Link className="btn btn-primary landing-cta" to="/login?role=admin">Sign in as Admin <span aria-hidden="true">↗</span></Link>
+                <Link className="landing-secondary" to="/leaderboard">See the leaderboard <span aria-hidden="true">→</span></Link>
+              </div>
+            </>
+          ) : (
+            <div className="landing-actions">
+              <Link className="btn btn-primary landing-cta" to="/register">Create your account <span aria-hidden="true">↗</span></Link>
+              <Link className="landing-secondary" to="/login">Player log in <span aria-hidden="true">→</span></Link>
+              <Link className="landing-secondary" to="/leaderboard">Leaderboard</Link>
+            </div>
+          )}
+
           <div className="landing-proof">
             <span><strong>90</strong> seconds</span>
-            <span><strong>3</strong> smart hints</span>
+            <span><strong>3</strong> smart hints + <strong>50-50</strong></span>
             <span><strong>∞</strong> bragging rights</span>
           </div>
         </div>
@@ -134,7 +174,9 @@ export default function LandingPage() {
       <footer className="landing-footer">
         <span>🍌 Banana Quest</span>
         <span>Powered by curiosity and the Banana API.</span>
-        <Link to="/login">Already have an account? Log in</Link>
+        <span>
+          <Link to="/login">Player log in</Link> · <Link to="/login?role=admin">Admin sign in</Link>
+        </span>
       </footer>
     </div>
   );

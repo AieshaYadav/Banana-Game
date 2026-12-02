@@ -31,8 +31,9 @@ Why: each file has one job, so a change (e.g. a new scoring rule) touches one fi
 ## 4. Game flow (why the answer never reaches the browser)
 1. `POST /api/game/rounds`: server calls the Banana API, stores image + solution in `rounds`, returns **image only**.
 2. `POST .../hint`: server returns the next hint (parity, then half, then two candidates).
-3. `POST .../answer`: server compares, computes points, updates totals atomically using conditional `findOneAndUpdate` transitions so a round can only finish once.
-4. The solution is revealed only when the round is finished (won, lost or expired).
+3. `POST .../fifty-fifty`: server marks `fiftyFiftyUsed` once per round and returns 2 sorted candidate digits (`solution` + `decoy`) without revealing which is right.
+4. `POST .../answer`: server compares, computes points, updates totals atomically using conditional `findOneAndUpdate` transitions so a round can only finish once.
+5. The solution is revealed only when the round is finished (won, lost or expired).
 
 ## 5. Design decisions and alternatives (theme by theme)
 
@@ -42,7 +43,7 @@ Why: each file has one job, so a change (e.g. a new scoring rule) touches one fi
 - Practices worth discussing: feature branches, small commits with meaningful messages, tags for releases (`v1.0.0`), pull requests as code review, never committing secrets.
 
 ### Event-driven programming
-- Client events: clicks on digits / Check / Hint (React `onClick`), form submit, global `keydown` (0-9, Enter, H), `setInterval` countdown (250 ms), route changes, and the "time reached zero" event, which asks the server to confirm.
+- Client events: clicks on digits / Check / Hint / 50-50 (React `onClick`), form submit, global `keydown` (0-9, Enter, H, F), `setInterval` countdown (250 ms), route changes, and the "time reached zero" event, which asks the server to confirm.
 - Server events: every HTTP request is an event handled by an Express route; async database and network calls run on Node's non-blocking event loop.
 - Why this approach: React handlers keep UI and state together. `addEventListener` is used only for the keyboard because it is not tied to one element, and it is removed on cleanup. The server owns the real clock, so freezing the browser timer gains nothing.
 - Alternatives: WebSockets / Server-Sent Events (push, e.g. a live leaderboard; more complex), `requestAnimationFrame` (smoother timer), polling (simple, wasteful).
