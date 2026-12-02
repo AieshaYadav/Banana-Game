@@ -11,7 +11,7 @@ A public landing page and login-protected puzzle game built on Marc Conrad's **B
 - Git + VS Code
 
 ## 2. Database setup
-No SQL script is required: on startup, `server/src/db.js` connects to MongoDB and automatically creates the `users` and `rounds` collections along with their unique, partial, and leaderboard indexes in `banana_quest`.
+No SQL script is required: on startup, `server/src/db.js` connects to MongoDB and automatically creates the `users`, `rounds`, and `announcements` collections along with their unique, partial, and leaderboard indexes in `banana_quest`.
 
 ## 3. Configure the server
 ```bash
@@ -33,6 +33,8 @@ cd server && npm install && npm run dev      # API on http://localhost:4000
 cd client && npm install && npm run dev      # Game on http://localhost:5173
 ```
 Open http://localhost:5173, create an account and play.
+
+> **VS Code shortcut:** If you open the `Banana-Game-main` repository folder (containing `.vscode/tasks.json`) in VS Code, press `Ctrl+Shift+B` to run **Run Banana Quest (Server + Client)** in one step.
 
 To promote an account to administrator (for `/admin`):
 ```bash
@@ -62,7 +64,7 @@ npm run make-admin -- <username-or-email>
 | Information leaks | Helmet security headers, no stack traces to the browser, request size limit, least-privilege DB user. |
 
 ## Tests
-Run all automated **unit tests + 45 core E2E checks + 21 admin/RBAC checks** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
+Run all automated **8 unit tests + 45 core E2E checks + 22 admin/RBAC checks (75 total)** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
 ```bash
 cd server
 npm run test:auto

@@ -2,9 +2,10 @@
 # Testing
 
 ## Automated tests (included)
-1. **One-command full suite (`npm run test:auto`)** runs:
-   - `server/test/unit.mjs`: unit tests for scoring (`basePoints`, `speedBonus`, `streakBonus`, `scoreWin`), hint generation (`pickDecoy`, `buildHint`, `buildHints`), and user DTO sanitization (`toOwnUser`).
-   - `server/test/e2e.mjs`: 45 end-to-end integration and security checks against an isolated test Express server, MongoDB database (`banana_quest_test`), and mock Banana API (`server/test/mock-banana.mjs`) — covering registration/login validation, duplicate accounts, identical login errors, injection-style input, CSRF headers, cookie flags (`HttpOnly`, `SameSite=Strict`), round start/resume/concurrency, no solution leaks, all 3 hints, wrong/right answers, server-computed points, no double scoring, cross-user 404 isolation, losing a round, streak bonuses, leaderboard sorting/privacy, profile updates, extra fields ignored, password change, logout, and Helmet headers.
+1. **One-command full suite (`npm run test:auto`)** runs **75 automated checks** across three stages:
+   - `server/test/unit.mjs`: 8 unit tests for scoring (`basePoints`, `speedBonus`, `streakBonus`, `scoreWin`), hint generation (`pickDecoy`, `buildHint`, `buildHints`), and user DTO sanitization (`toOwnUser`, `toAdminUser`).
+   - `server/test/e2e.mjs`: 45 core end-to-end integration and security checks against an isolated test Express server, MongoDB database (`banana_quest_test`), and mock Banana API (`server/test/mock-banana.mjs`) — covering registration/login validation, duplicate accounts, identical login errors, injection-style input, CSRF headers, cookie flags (`HttpOnly`, `SameSite=Strict`), round start/resume/concurrency, no solution leaks, all 3 hints, wrong/right answers, server-computed points, no double scoring, cross-user 404 isolation, losing a round, streak bonuses, leaderboard sorting/privacy, profile updates, extra fields ignored, password change, logout, and Helmet headers.
+   - `server/test/admin-e2e.mjs`: 22 admin RBAC & dashboard checks — covering role assignment, self-escalation prevention via `/api/profile`, `403` blocking for players on `/api/admin` and announcements, admin overview/activity without solution leaks, search, self-demotion/self-deletion guards, user suspend/restore enforcement, announcements create/pause/delete, and invalidated sessions after account deletion.
 
 Run the full automated suite with one command and keep the output as your evidence:
 ```bash
@@ -35,5 +36,6 @@ Also run `npm audit` in `server/` and `client/` and keep the output.
 | 9 | Profile | Change avatar, name, bio, reload | Changes persist | | |
 | 10 | Logout | Log out, then open `/profile` | Redirected to `/login` | | |
 | 11 | Answer not leaked | DevTools > Network during a puzzle | No `solution` field in any response | | |
+| 12 | Admin RBAC & announcements | Promote an admin via `npm run make-admin`, open `/admin`, publish an announcement, suspend a test user | Admin sees stats/users/announcements; standard player cannot open `/admin` or call `/api/admin` (`403`) | | |
 
 Note: tests the AI ran during development are not your evidence. Run the tests yourself.

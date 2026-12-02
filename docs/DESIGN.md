@@ -15,17 +15,18 @@ Browser (React SPA)  --HTTP/JSON, cookie-->  Express API  --MongoDB Driver (mong
 | External service | Banana API (Marc Conrad) | University server, not ours |
 
 ## 2. Code organisation (components)
-- `server/src/routes/` HTTP endpoints (auth, game, leaderboard, profile): one file per feature.
+- `server/src/routes/` HTTP endpoints (auth, game, leaderboard, profile, admin, announcements): one file per feature.
 - `server/src/services/` business logic with no HTTP knowledge (banana.js, hints.js, scoring.js, users.js).
 - `server/src/middleware/` cross-cutting concerns (auth.js, security.js, validate.js).
 - `server/src/config.js, db.js, errors.js, index.js` setup.
-- `client/src/pages/` one component per screen; `client/src/components/` shared pieces; `api.js` is the only place that talks to the server; `auth.jsx` holds the logged-in user.
+- `client/src/pages/` one component per screen (`LandingPage`, `AuthPage`, `Game`, `Leaderboard`, `Profile`, `AdminDashboard`); `client/src/components/` shared pieces (`Navbar`, `AnnouncementBanner`, `Burst`, `CountUp`); `api.js` is the only place that talks to the server; `auth.jsx` holds the logged-in user.
 
 Why: each file has one job, so a change (e.g. a new scoring rule) touches one file, and two developers rarely edit the same file, which means fewer merge conflicts in Git.
 
 ## 3. Data model
-- `users`: credentials (bcrypt hash only), profile (display name, avatar, bio) and running totals.
+- `users`: credentials (bcrypt hash only), role (`player` or `admin`), account status (`disabled`), profile (display name, avatar, bio) and running totals.
 - `rounds`: one document per puzzle. It stores the **solution**, the decoy for hint 3, the image, attempts, hints used, status, timestamps and points awarded. A partial unique index on `{ userId: 1 }` where `status: 'active'` prevents concurrent active rounds.
+- `announcements`: administrator notices (`title`, `message`, `tone`, `active`, `createdBy`, `createdAt`) shown as dismissible banners across the client when active.
 
 ## 4. Game flow (why the answer never reaches the browser)
 1. `POST /api/game/rounds`: server calls the Banana API, stores image + solution in `rounds`, returns **image only**.
@@ -53,7 +54,7 @@ Why: each file has one job, so a change (e.g. a new scoring rule) touches one fi
 - Alternatives: call the API directly from the browser (simplest, but leaks answers); pre-download puzzles in bulk (the API page offers a download of up to 1000 games) and store them in MongoDB, which gives resilience if the service is down; a message queue or cache layer (overkill here).
 
 ### Virtual identity
-- Registration and login with username/email + password. Passwords hashed with **bcrypt** (12 rounds, salted). On success the server issues a signed **JWT** stored in an **httpOnly, SameSite=Strict cookie** (7 days). Every game, profile route checks it.
+- Registration and login with username/email + password. Passwords hashed with **bcrypt** (12 rounds, salted). On success the server issues a signed **JWT** stored in an **httpOnly, SameSite=Strict cookie** (7 days). Every game, profile and admin route checks it (`requireAuth`), and `/api/admin` enforces role-based access control (`requireAdmin`, refusing non-admins with `403`, blocking suspended users, and preventing admins from demoting or deleting their own account).
 - Role in security: httpOnly stops JavaScript (and therefore XSS) from stealing the token; SameSite plus a required custom header reduces CSRF; the same error message for unknown user and wrong password avoids revealing which accounts exist; rate limiting slows brute force.
 - Alternatives: server-side sessions (easy to revoke, needs a session store); JWT in `localStorage` (easy but readable by XSS); OAuth / OpenID Connect (login with Google: no password handling, more setup); multi-factor authentication or passkeys (stronger, more work); Argon2 instead of bcrypt.
 
