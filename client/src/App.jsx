@@ -1,7 +1,8 @@
-// Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
+// Code generated with AI assistance (Claude, Anthropic / Gemini), declared per the CIS046-3 brief.
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import { useAuth } from './auth.jsx';
+import AdminDashboard from './pages/AdminDashboard.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import Game from './pages/Game.jsx';
 import LandingPage from './pages/LandingPage.jsx';
@@ -25,6 +26,24 @@ function Protected({ children }) {
   return children;
 }
 
+function AdminOnly({ children }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <p className="muted center">Loading…</p>;
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname, reason: 'Log in with an admin account.' }} />;
+  }
+  if (user.role !== 'admin') {
+    return (
+      <div className="card center">
+        <h2>Admin access required</h2>
+        <p className="muted">Your account does not have administrator privileges.</p>
+      </div>
+    );
+  }
+  return children;
+}
+
 function GuestOnly({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <p className="muted center">Loading…</p>;
@@ -39,6 +58,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/profile" element={<Protected><Profile /></Protected>} />
+          <Route path="/admin" element={<AdminOnly><AdminDashboard /></AdminOnly>} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><AuthPage mode="register" /></GuestOnly>} />

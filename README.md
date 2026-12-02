@@ -34,6 +34,12 @@ cd client && npm install && npm run dev      # Game on http://localhost:5173
 ```
 Open http://localhost:5173, create an account and play.
 
+To promote an account to administrator (for `/admin`):
+```bash
+cd server
+npm run make-admin -- <username-or-email>
+```
+
 ## How the game works
 - You must be logged in to play. Every `/api/game` route is protected.
 - 90 seconds per puzzle, 3 tries. Wrong answer = the puzzle card shakes, the **whole screen shakes** (laptops), and Android phones also vibrate.
@@ -56,7 +62,7 @@ Open http://localhost:5173, create an account and play.
 | Information leaks | Helmet security headers, no stack traces to the browser, request size limit, least-privilege DB user. |
 
 ## Tests
-Run all automated **unit tests + 45 E2E integration & security checks** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
+Run all automated **unit tests + 45 core E2E checks + 21 admin/RBAC checks** in one command (starts an isolated mock Banana API, test API server, and temporary MongoDB test database automatically):
 ```bash
 cd server
 npm run test:auto

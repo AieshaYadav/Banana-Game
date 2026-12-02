@@ -15,6 +15,8 @@ import { connectDb } from './db.js';
 import { AppError } from './errors.js';
 import { globalLimiter, requireCustomHeader } from './middleware/security.js';
 import authRoutes from './routes/auth.js';
+import adminRoutes from './routes/admin.js';
+import announcementRoutes from './routes/announcements.js';
 import gameRoutes from './routes/game.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import profileRoutes from './routes/profile.js';
@@ -46,6 +48,8 @@ app.use('/api', globalLimiter, requireCustomHeader);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/announcements', announcementRoutes);
 app.use('/api/game', gameRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/profile', profileRoutes);

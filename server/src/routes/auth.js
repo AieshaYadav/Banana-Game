@@ -36,6 +36,8 @@ router.post('/register', authLimiter, validate(registerSchema), asyncHandler(asy
     displayName: username,
     avatar: 'banana',
     bio: '',
+    role: 'player',
+    disabled: false,
     totalPoints: 0,
     currentStreak: 0,
     bestStreak: 0,
@@ -62,6 +64,7 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
   const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
   // Same message for "no such user" and "wrong password"
   if (!user || !ok) throw new AppError(401, 'Incorrect username/email or password.');
+  if (user.disabled) throw new AppError(403, 'Your account has been suspended.');
   issueToken(res, user._id);
   res.json({ user: toOwnUser(user) });
 }));

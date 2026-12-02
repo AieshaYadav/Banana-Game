@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildHint, buildHints, pickDecoy } from '../src/services/hints.js';
 import { basePoints, scoreWin, speedBonus, streakBonus } from '../src/services/scoring.js';
-import { toOwnUser } from '../src/services/users.js';
+import { toAdminUser, toOwnUser } from '../src/services/users.js';
 
 test('basePoints deducts hints and wrong attempts with a floor of 10', () => {
   assert.equal(basePoints(0, 0), 100);
@@ -73,6 +73,31 @@ test('toOwnUser strips sensitive internal fields like passwordHash and _id', () 
   assert.equal('passwordHash' in dto, false);
   assert.equal('_id' in dto, false);
   assert.equal(dto.username, 'aiesha');
+  assert.equal(dto.role, 'player');
   assert.equal(dto.totalPoints, 120);
   assert.equal(dto.createdAt, created);
+});
+
+test('toAdminUser includes id, role, disabled and strips passwordHash', () => {
+  const adminDto = toAdminUser({
+    _id: { toHexString: () => '507f1f77bcf86cd799439011' },
+    passwordHash: '$2a$12$secret',
+    username: 'mod',
+    email: 'mod@example.com',
+    displayName: 'Moderator',
+    avatar: 'sun',
+    bio: '',
+    role: 'admin',
+    disabled: true,
+    totalPoints: 0,
+    currentStreak: 0,
+    bestStreak: 0,
+    roundsPlayed: 0,
+    roundsWon: 0,
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+  });
+  assert.equal('passwordHash' in adminDto, false);
+  assert.equal(adminDto.id, '507f1f77bcf86cd799439011');
+  assert.equal(adminDto.role, 'admin');
+  assert.equal(adminDto.disabled, true);
 });

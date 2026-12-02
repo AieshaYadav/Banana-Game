@@ -1,4 +1,4 @@
-// Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
+// Code generated with AI assistance (Claude, Anthropic / Gemini), declared per the CIS046-3 brief.
 import jwt from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
 import { config } from '../config.js';
@@ -26,7 +26,10 @@ async function readUser(req) {
   try {
     const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
     if (typeof payload.sub !== 'string' || !ObjectId.isValid(payload.sub)) return null;
-    const user = await usersCol().findOne({ _id: new ObjectId(payload.sub) }, { projection: { _id: 1 } });
+    const user = await usersCol().findOne(
+      { _id: new ObjectId(payload.sub) },
+      { projection: { _id: 1, role: 1, disabled: 1 } }
+    );
     return user ?? null;
   } catch {
     return null;
@@ -36,11 +39,20 @@ async function readUser(req) {
 export const requireAuth = asyncHandler(async (req, _res, next) => {
   const user = await readUser(req);
   if (!user) throw new AppError(401, 'Please log in to continue.');
+  if (user.disabled) throw new AppError(403, 'Your account has been suspended.');
   req.userId = user._id;
+  req.userRole = user.role ?? 'player';
   next();
 });
 
+export const requireAdmin = (req, _res, next) => {
+  if (req.userRole !== 'admin') return next(new AppError(403, 'Admin access required.'));
+  next();
+};
+
 export const optionalAuth = asyncHandler(async (req, _res, next) => {
-  req.userId = (await readUser(req))?._id ?? null;
+  const user = await readUser(req);
+  req.userId = user && !user.disabled ? user._id : null;
+  req.userRole = user && !user.disabled ? (user.role ?? 'player') : null;
   next();
 });

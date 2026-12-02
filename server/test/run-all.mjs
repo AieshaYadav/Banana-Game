@@ -3,6 +3,7 @@
 // and Express server against a temporary MongoDB database to execute all 45 E2E checks.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { MongoClient } from 'mongodb';
 
 const TEST_PORT = process.env.TEST_PORT || '4011';
@@ -59,7 +60,34 @@ try {
     process.exitCode = 1;
   } else {
     const e2eCode = await run('node', ['test/e2e.mjs'], env);
-    process.exitCode = e2eCode;
+    if (e2eCode !== 0) {
+      process.exitCode = e2eCode;
+    } else {
+      console.log('\n=== 3/3 Running admin RBAC & dashboard suite ===');
+      const adminPass = 'admin pass 42';
+      await client.db(TEST_DB).collection('users').insertOne({
+        username: 'boss',
+        email: 'boss@example.com',
+        passwordHash: await bcrypt.hash(adminPass, 10),
+        displayName: 'Admin Boss',
+        avatar: 'sun',
+        bio: 'Moderator',
+        role: 'admin',
+        disabled: false,
+        totalPoints: 0,
+        currentStreak: 0,
+        bestStreak: 0,
+        roundsPlayed: 0,
+        roundsWon: 0,
+        createdAt: new Date(),
+      });
+      const adminCode = await run('node', ['test/admin-e2e.mjs'], {
+        ...env,
+        TEST_ADMIN_USER: 'boss',
+        TEST_ADMIN_PASS: adminPass,
+      });
+      process.exitCode = adminCode;
+    }
   }
 } finally {
   api.kill();

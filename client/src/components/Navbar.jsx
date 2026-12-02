@@ -19,6 +19,7 @@ export default function Navbar() {
           <NavLink to="/" end>{user ? 'Dashboard' : 'Home'}</NavLink>
           <NavLink to="/leaderboard">Leaderboard</NavLink>
           {user && <NavLink to="/profile">Profile</NavLink>}
+          {user?.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
         </nav>
         <div className="nav-user">
           {user ? (

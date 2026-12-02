@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 import Burst from '../components/Burst.jsx';
 import CountUp from '../components/CountUp.jsx';
 
@@ -151,6 +152,7 @@ export default function Game() {
 
   return (
     <section className="game" aria-label="Banana puzzle">
+      <AnnouncementBanner />
       <header className="dashboard-welcome">
         <div>
           <p className="eyebrow">YOUR PLAYER DASHBOARD</p>

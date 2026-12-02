@@ -1,6 +1,7 @@
 // Code generated with AI assistance, declared per the CIS046-3 brief.
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
+import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 
 const FOUNDATIONS = [
   {
@@ -32,6 +33,7 @@ const FOUNDATIONS = [
 export default function LandingPage() {
   return (
     <div className="landing">
+      <AnnouncementBanner />
       <motion.section
         className="landing-hero"
         initial={{ opacity: 0, y: 16 }}

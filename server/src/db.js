@@ -16,6 +16,7 @@ export async function connectDb() {
   // Ensure indexes for uniqueness, concurrency safety, and fast leaderboard queries.
   const users = db.collection('users');
   const rounds = db.collection('rounds');
+  const announcements = db.collection('announcements');
 
   await Promise.all([
     users.createIndex({ username: 1 }, { unique: true }),
@@ -27,6 +28,7 @@ export async function connectDb() {
       { unique: true, partialFilterExpression: { status: 'active' } }
     ),
     rounds.createIndex({ status: 1, finishedAt: -1, userId: 1 }),
+    announcements.createIndex({ active: 1, createdAt: -1 }),
   ]);
 
   return db;
@@ -39,6 +41,7 @@ export function getDb() {
 
 export const usersCol = () => getDb().collection('users');
 export const roundsCol = () => getDb().collection('rounds');
+export const announcementsCol = () => getDb().collection('announcements');
 
 export async function closeDb() {
   await client.close();

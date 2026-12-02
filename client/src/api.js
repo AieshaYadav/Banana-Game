@@ -1,4 +1,4 @@
-// Code generated with AI assistance (Claude, Anthropic), declared per the CIS046-3 brief.
+// Code generated with AI assistance (Claude, Anthropic / Gemini), declared per the CIS046-3 brief.
 // One small wrapper for every call to the backend.
 // - credentials: 'include' sends the httpOnly login cookie (JavaScript never sees the token)
 // - X-Requested-With is the CSRF header the server insists on
@@ -16,7 +16,12 @@ async function request(path, { method = 'GET', body } = {}) {
   }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
-  if (!res.ok) throw Object.assign(new Error(data?.error || 'Something went wrong.'), { status: res.status });
+  if (!res.ok) {
+    const fallback = res.status >= 500 && !data
+      ? 'Cannot reach the API server. Make sure the backend is running on port 4000.'
+      : 'Something went wrong.';
+    throw Object.assign(new Error(data?.error || fallback), { status: res.status });
+  }
   return data;
 }
 
@@ -32,8 +37,21 @@ export const api = {
   answer: (id, digit) => request(`/game/rounds/${id}/answer`, { method: 'POST', body: { digit } }),
 
   leaderboard: (period) => request(`/leaderboard?period=${period}`),
+  announcements: () => request('/announcements'),
 
   profile: () => request('/profile'),
   updateProfile: (body) => request('/profile', { method: 'PATCH', body }),
   changePassword: (body) => request('/profile/password', { method: 'POST', body }),
+
+  adminOverview: () => request('/admin/overview'),
+  adminUsers: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return request(`/admin/users${q ? `?${q}` : ''}`);
+  },
+  adminUpdateUser: (id, body) => request(`/admin/users/${id}`, { method: 'PATCH', body }),
+  adminDeleteUser: (id) => request(`/admin/users/${id}`, { method: 'DELETE' }),
+  adminAnnouncements: () => request('/admin/announcements'),
+  adminCreateAnnouncement: (body) => request('/admin/announcements', { method: 'POST', body }),
+  adminUpdateAnnouncement: (id, body) => request(`/admin/announcements/${id}`, { method: 'PATCH', body }),
+  adminDeleteAnnouncement: (id) => request(`/admin/announcements/${id}`, { method: 'DELETE' }),
 };

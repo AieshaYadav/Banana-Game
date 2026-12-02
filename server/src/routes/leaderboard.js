@@ -20,7 +20,7 @@ router.get('/', optionalAuth, validate(querySchema, 'query'), asyncHandler(async
 
   if (period === 'all') {
     rows = await usersCol()
-      .find({ totalPoints: { $gt: 0 } })
+      .find({ totalPoints: { $gt: 0 }, disabled: { $ne: true } })
       .project({ displayName: 1, avatar: 1, totalPoints: 1, bestStreak: 1, roundsWon: 1 })
       .sort({ totalPoints: -1, roundsWon: -1, _id: 1 })
       .limit(limit)
@@ -51,6 +51,7 @@ router.get('/', optionalAuth, validate(querySchema, 'query'), asyncHandler(async
       { $limit: limit },
       { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
       { $unwind: '$user' },
+      { $match: { 'user.disabled': { $ne: true } } },
       {
         $project: {
           _id: '$user._id',
