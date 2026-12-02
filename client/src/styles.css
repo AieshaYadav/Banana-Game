@@ -1289,23 +1289,48 @@ a:hover { color: #382d9d; }
 .badge.active { background: #eeecff; color: #4939bf; border: 1px solid #d6d0fa; }
 
 /* ---------- role chooser (player / admin) & 50-50 lifeline ---------- */
+.auth-role-wrap { display: grid; gap: 0.4rem; margin-bottom: 0.35rem; }
+.role-chooser-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5e5492;
+}
 .role-chooser {
-  display: inline-flex;
-  gap: 0.35rem;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
   padding: 0.3rem;
   margin-top: 1.25rem;
   border-radius: 14px;
   border: 1px solid #e1def5;
   background: #f5f4ff;
+  isolation: isolate;
 }
 .auth-role-chooser {
-  display: flex;
+  display: grid;
   width: 100%;
   margin-top: 0;
-  margin-bottom: 0.35rem;
 }
+.role-slider {
+  position: absolute;
+  top: 0.3rem;
+  bottom: 0.3rem;
+  left: 0.3rem;
+  width: calc(50% - 0.3rem);
+  border-radius: 10px;
+  background: #6253dc;
+  box-shadow: 0 2px 8px rgba(98, 83, 220, 0.25);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+  pointer-events: none;
+}
+.role-chooser[data-role='admin'] .role-slider { transform: translateX(100%); }
 .role-tab {
-  flex: 1 1 auto;
+  position: relative;
+  z-index: 1;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -1313,16 +1338,13 @@ a:hover { color: #382d9d; }
   font: inherit;
   font-size: 0.88rem;
   font-weight: 700;
-  padding: 0.5rem 0.9rem;
+  padding: 0.52rem 1rem;
+  text-align: center;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.18s ease;
 }
-.role-tab:hover:not(.on) { color: #392fa5; background: rgba(255, 255, 255, 0.7); }
-.role-tab.on {
-  background: #6253dc;
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(98, 83, 220, 0.25);
-}
+.role-tab:hover:not(.on) { color: #392fa5; }
+.role-tab.on { color: #fff; }
 .role-note {
   margin: 0.9rem 0 -0.45rem;
   color: #534c75;

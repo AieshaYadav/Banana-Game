@@ -86,25 +86,29 @@ export default function AuthPage({ mode }) {
 
       <form className="card auth" onSubmit={onSubmit} noValidate>
         {!isRegister && (
-          <div className="role-chooser auth-role-chooser" role="tablist" aria-label="Account type">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!isAdminPortal}
-              className={`role-tab${!isAdminPortal ? ' on' : ''}`}
-              onClick={() => switchPortal('player')}
-            >
-              🎮 Player
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isAdminPortal}
-              className={`role-tab${isAdminPortal ? ' on' : ''}`}
-              onClick={() => switchPortal('admin')}
-            >
-              🛡️ Admin
-            </button>
+          <div className="auth-role-wrap">
+            <span className="role-chooser-label">Sign in as</span>
+            <div className="role-chooser auth-role-chooser" role="tablist" aria-label="Account type" data-role={portal}>
+              <span className="role-slider" aria-hidden="true" />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isAdminPortal}
+                className={`role-tab${!isAdminPortal ? ' on' : ''}`}
+                onClick={() => switchPortal('player')}
+              >
+                🎮 Player
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isAdminPortal}
+                className={`role-tab${isAdminPortal ? ' on' : ''}`}
+                onClick={() => switchPortal('admin')}
+              >
+                🛡️ Admin
+              </button>
+            </div>
           </div>
         )}
 

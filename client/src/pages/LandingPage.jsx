@@ -51,7 +51,8 @@ export default function LandingPage() {
             Spot the missing number, trust your instincts and build a streak one smart guess at a time.
           </p>
 
-          <div className="role-chooser" role="tablist" aria-label="Choose how to enter Banana Quest">
+          <div className="role-chooser" role="tablist" aria-label="Choose how to enter Banana Quest" data-role={roleMode}>
+            <span className="role-slider" aria-hidden="true" />
             <button
               type="button"
               role="tab"
